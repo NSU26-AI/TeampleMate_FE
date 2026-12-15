@@ -207,18 +207,43 @@ export function readTimetable(fileId: string, onProgress: (p: number) => void): 
   run.listeners.add(onProgress);
   return run.promise;
 }
-async function runTimetableRead(fileId: string, onProgress: (p: number) => void): Promise<T.Job | null> {
-  if (live) {
-    const acc = await api.startTimetableRead({ fileId });
-    const job = await waitForJob(acc, (j) => onProgress(jobPercent(j)));
-    if (job.status === 'SUCCEEDED' && job.resourceId) sessionStorage.setItem(TIMETABLE_DRAFT_KEY, job.resourceId);
-    return job;
-  }
+/**
+ * 끝난 읽기 작업(성공·실패 모두)이 만든 초안 시간표 ID(A010 resourceId)를 기억해요.
+ * 성공하면 2-3이 그 초안을 열어 읽은 칸을 보여주고, 실패해도(시간표 작업은 manualEntryAvailable이 늘 true)
+ * 같은 초안(칸이 없는 상태)을 열어 직접 칸을 채울 수 있어요. 확정(A015) 전에는 A013(current)이 404라서 꼭 필요해요.
+ */
+function rememberDraft(job: T.Job) {
+  if (job.resourceId) sessionStorage.setItem(TIMETABLE_DRAFT_KEY, job.resourceId);
+}
+/** 모의(시연) 모드에서 읽는 척 진행률만 올려요. */
+async function fakeProgress(onProgress: (p: number) => void) {
   for (let p = 0; p <= 100; p += 4) {
     onProgress(p);
     await wait(120);
   }
   return null;
+}
+async function runTimetableRead(fileId: string, onProgress: (p: number) => void): Promise<T.Job | null> {
+  if (live) {
+    const acc = await api.startTimetableRead({ fileId });
+    const job = await waitForJob(acc, (j) => onProgress(jobPercent(j)));
+    rememberDraft(job);
+    return job;
+  }
+  return fakeProgress(onProgress);
+}
+/**
+ * 실패한 시간표 읽기를 다시 시작하고 끝날 때까지 기다려요 (A011 + A010).
+ * BE는 같은 초안·같은 사진으로 새 작업을 만들어요(칸이 없는 FAILED 초안일 때만 받아 줘요). 새 작업의 ID로 기다려요.
+ */
+export async function retryTimetableRead(jobId: string, onProgress: (p: number) => void): Promise<T.Job | null> {
+  if (live) {
+    const acc = await api.retryJob(jobId);
+    const job = await waitForJob(acc, (j) => onProgress(jobPercent(j)));
+    rememberDraft(job);
+    return job;
+  }
+  return fakeProgress(onProgress);
 }
 
 // ── 방 ───────────────────────────────────────────────
