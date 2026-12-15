@@ -156,8 +156,14 @@ function upcomingMeetings(rooms: T.Room[]) {
 export function RoomNew() {
   const create = useCreateRoom();
   const me = useMe();
-  const [name, setName] = useState('AI 경진대회 팀');
-  const [deadline, setDeadline] = useState('2026-12-17');
+  // 시연 모드만 예시 값으로 채우고, 실제 서버에서는 이름은 비우고(예시는 placeholder로만) 마감일은 2주 뒤로 시작해요.
+  const [name, setName] = useState(USE_MOCK ? 'AI 경진대회 팀' : '');
+  const [deadline, setDeadline] = useState(() => {
+    if (USE_MOCK) return '2026-12-17';
+    const d = new Date();
+    d.setDate(d.getDate() + 14);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  });
   const [error, setError] = useState<string | null>(null);
   const valid = name.trim().length > 0 && name.trim().length <= 30 && deadline >= today();
   const submit = async (thenUpload: boolean) => {
