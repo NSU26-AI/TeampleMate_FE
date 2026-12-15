@@ -2,7 +2,7 @@
 // 5-1 회의 준비·동의·출석, 5-2 녹음 파일 올리기, 5-3 회의 녹음, 5-4 회의 정리 중, 5-5 회의록
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { AgentBubble, Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, Screen, Segmented, Sheet } from '../components/ui';
+import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, Screen, Segmented, Sheet } from '../components/ui';
 import { api } from '../api/endpoints';
 import { API_BASE_URL, USE_MOCK, errorMessage } from '../api/client';
 import type * as T from '../api/types';
@@ -20,6 +20,7 @@ import {
   useBusySlots,
   useMeeting,
   useMeetingVote,
+  useConfirmMeeting,
   useMembers,
   useMinutes,
   useParticipants,
@@ -86,13 +87,12 @@ export function MeetingFind({ roomId }: { roomId: string }) {
     }
   };
   return (
-    <Screen title="회의 시간 찾기" back={`/rooms/${roomId}`} footer={<Button onClick={find} disabled={busy}>후보 시간 찾기</Button>}>
-      <div className="row row--between">
+    <Screen title="회의 시간 찾기" back={`/rooms/${roomId}`} footer={<Button icon="sparkle" onClick={find} disabled={busy}>후보 시간 찾기</Button>}>
+      {/* 시안 4-1: 지난주 ‹ · 날짜(가운데) · › 다음 주 */}
+      <div className="week-nav">
+        <button type="button" className="icon-btn" aria-label="지난주" disabled={week === 0} onClick={() => setWeek((w) => Math.max(0, w - 1))}><Icon name="chevron-left" size={18} /></button>
         <strong>{formatMonthDayPlain(monday)} – {formatMonthDayPlain(friday)}</strong>
-        <span className="row" style={{ gap: 4 }}>
-          <button type="button" className="icon-btn" aria-label="지난주" disabled={week === 0} onClick={() => setWeek((w) => Math.max(0, w - 1))}><Icon name="chevron-left" size={16} /></button>
-          <button type="button" className="icon-btn" aria-label="다음 주" onClick={() => setWeek((w) => w + 1)}><Icon name="chevron-right" size={16} /></button>
-        </span>
+        <button type="button" className="icon-btn" aria-label="다음 주" onClick={() => setWeek((w) => w + 1)}><Icon name="chevron-right" size={18} /></button>
       </div>
       <Card>
         {busySlots.isError ? <ErrorBox message={errorMessage(busySlots.error)} onRetry={() => busySlots.refetch()} /> : <FreeHeat grid={liveGrid} total={USE_MOCK ? 3 : memberIds.length || 3} />}
@@ -105,13 +105,10 @@ export function MeetingFind({ roomId }: { roomId: string }) {
       <Field label="회의 길이">
         <Segmented label="회의 길이" options={[{ value: '30', label: '30분' }, { value: '60', label: '1시간' }, { value: '90', label: '1시간 30분' }]} value={duration} onChange={setDuration} />
       </Field>
-      <Card className="card--flat row">
-        <span className="icon-circle"><Icon name="clock" size={16} /></span>
-        <span className="grow">
-          <strong className="small">대면 회의 · 선호 시간대</strong>
-          <span className="muted small" style={{ display: 'block' }}>평일 {DAY_START} – {DAY_END}</span>
-        </span>
-      </Card>
+      <div className="pref-line">
+        <span>대면 회의 · 선호 시간대</span>
+        <strong>평일 {DAY_START} – {DAY_END}</strong>
+      </div>
       {error && <Notice title="후보를 찾지 못했어요">{error}</Notice>}
     </Screen>
   );
@@ -157,12 +154,15 @@ export function MeetingVote({ roomId, meetingId }: { roomId: string; meetingId: 
   };
   return (
     <Screen title="회의 시간 투표" back={`/rooms/${roomId}/meetings/new`} footer={<Button onClick={submit} disabled={!selected || cast.isPending}>{opt ? `${opt.label.split(' · ')[0].split(' ')[0]} ${opt.label.split(' · ')[1]?.split(' ')[0] ?? ''}에 투표하기` : '투표하기'}</Button>}>
-      <AgentBubble>{USE_MOCK ? '세 명이 모두 비는 1시간이 이번 주엔 없어요. 조건을 조금씩 풀어서 ' : ''}후보 {v.options.length}개를 찾았어요.</AgentBubble>
+      <div className="vote-note">
+        <span className="vote-note__ai" aria-hidden="true">AI</span>
+        <p className="vote-note__body" style={{ margin: 0 }}>{USE_MOCK ? '세 명이 모두 비는 1시간이 이번 주엔 없어요. 조건을 조금씩 풀어서 ' : ''}후보 {v.options.length}개를 찾았어요.</p>
+      </div>
       <div className="row row--between small">
         <span className="muted">투표 마감 {formatDayWithWeekday(v.closesAt)} {formatTime(v.closesAt)}</span>
         <strong className="num">{voted} / {total || '–'}명 투표</strong>
       </div>
-      <ul className="list" role="radiogroup" aria-label="회의 후보">
+      <ul className="vote-list" role="radiogroup" aria-label="회의 후보">
         {v.options.map((o) => {
           const c = cands.data?.find((x) => x.id === o.id);
           const voters = extras.meetingVoters(o.id);
@@ -170,14 +170,17 @@ export function MeetingVote({ roomId, meetingId }: { roomId: string; meetingId: 
           return (
             <li key={o.id}>
               <button type="button" role="radio" aria-checked={on} className={`card option${on ? ' option--on' : ''}`} onClick={() => setPick(o.id)}>
-                <span className={`radio${on ? ' radio--on' : ''}`} aria-hidden="true" />
-                <span className="grow stack" style={{ gap: 4 }}>
+                <span className="grow stack" style={{ gap: 8, minWidth: 0 }}>
                   <strong>{o.label}</strong>
                   {c && <Chip tone={c.relaxation === 'NONE' ? 'ok' : 'warn'}>{label(c)}</Chip>}
                 </span>
-                <span className="stack" style={{ alignItems: 'flex-end', gap: 4 }}>
-                  <span className="avatars">{voters.map((id) => <Avatar key={id} name={nameOf(members.data, id)} size={22} tone={avatarTone(id)} />)}</span>
-                  <span className="muted small num">{o.count}표</span>
+                {/* 시안: 오른쪽 위에 라디오, 그 아래에 투표한 사람 아바타와 표 수 */}
+                <span className="stack" style={{ alignItems: 'flex-end', gap: 10 }}>
+                  <span className={`radio${on ? ' radio--on' : ''}`} aria-hidden="true" />
+                  <span className="row" style={{ gap: 6 }}>
+                    <span className="avatars">{voters.map((id) => <Avatar key={id} name={nameOf(members.data, id)} size={22} tone={avatarTone(id)} />)}</span>
+                    <span className="muted small num">{o.count}표</span>
+                  </span>
                 </span>
               </button>
             </li>
@@ -195,6 +198,9 @@ export function MeetingConfirmed({ roomId, meetingId }: { roomId: string; meetin
   const members = useMembers(roomId);
   const cands = useCandidates();
   const update = useUpdateAgenda(roomId, meetingId);
+  const confirmMeeting = useConfirmMeeting(roomId, meetingId);
+  const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [placeDraft, setPlaceDraft] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState('');
   if (meeting.isError) return <Screen title="" back={`/rooms/${roomId}`}><ErrorBox message={errorMessage(meeting.error)} onRetry={() => meeting.refetch()} /></Screen>;
@@ -208,6 +214,18 @@ export function MeetingConfirmed({ roomId, meetingId }: { roomId: string; meetin
     setText('');
     setAdding(false);
   };
+  // 투표가 끝나면 서버는 채택된 시간(startsAt)만 기록하고 회의는 VOTING으로 둬요. 방장이 확정(A042)해야 SCHEDULED가 돼요.
+  const iAmOwner = (members.data ?? []).some((x) => x.id === myMemberId() && x.role === 'OWNER');
+  const needsConfirm = Boolean(m.startsAt) && m.status === 'VOTING';
+  const doConfirm = async () => {
+    setConfirmError(null);
+    try {
+      const place = (placeDraft ?? m.location ?? '').trim();
+      await confirmMeeting.mutateAsync({ version: m.version, ...(place ? { location: place } : {}) });
+    } catch (e) {
+      setConfirmError(errorMessage(e));
+    }
+  };
   const calendar = () => {
     if (USE_MOCK) return;
     window.open(API_BASE_URL + api.calendarUrl(roomId, meetingId), '_blank');
@@ -217,30 +235,56 @@ export function MeetingConfirmed({ roomId, meetingId }: { roomId: string; meetin
       bare
       footer={
         <div className="btn-row">
-          <Button variant="secondary" icon="calendar" onClick={calendar}>캘린더에 추가</Button>
-          <Button onClick={() => navigate(`/rooms/${roomId}`)}>방 홈으로</Button>
+          {needsConfirm && iAmOwner ? (
+            <Button onClick={doConfirm} disabled={confirmMeeting.isPending}>이 시간으로 확정하기</Button>
+          ) : (
+            <>
+              <Button variant="secondary" icon="calendar" onClick={calendar} disabled={needsConfirm}>캘린더에 추가</Button>
+              <Button onClick={() => navigate(`/rooms/${roomId}`)}>방 홈으로</Button>
+            </>
+          )}
         </div>
       }
     >
+      <button type="button" className="confirm-close" aria-label="닫기" onClick={() => navigate(`/rooms/${roomId}`)}><Icon name="x" size={22} /></button>
       <div className="done-hero">
         <span className="done-hero__icon"><Icon name="check" size={28} /></span>
-        <h1>회의가 확정됐어요</h1>
-        <p className="muted">방의 에이전트 대화창에 공유했어요</p>
+        {/* 투표 마감 전에는 서버가 시간을 아직 정하지 않았어요(startsAt 없음, status VOTING). 확정됐다고 말하면 오해라서 구분해요. */}
+        <h1>{needsConfirm ? '투표 결과가 나왔어요' : m.startsAt ? '회의가 확정됐어요' : '투표를 마쳤어요'}</h1>
+        <p className="muted">{needsConfirm ? (iAmOwner ? '아래 시간으로 확정하면 팀원에게 알려요' : '방장이 확정하면 알려 드려요') : m.startsAt ? '방의 에이전트 대화창에 공유했어요' : '마감되면 가장 많은 표를 받은 시간으로 확정돼요'}</p>
       </div>
-      <Card className="card--hero">
-        <strong className="hero__text">{m.startsAt ? `${formatMonthDay(m.startsAt)} ${formatTime(m.startsAt)} – ${formatTime(m.endsAt ?? m.startsAt)}` : '시간 미정'}</strong>
-        <span className="row small"><Icon name="pin" size={14} />{m.location ?? '장소 미정'}</span>
-        <span className="row small"><Icon name="users" size={14} />{(members.data ?? []).map((x) => x.nickname).join(', ')}</span>
-        {late?.lateJoinAt && <Chip tone="outline">{nameOf(members.data, late.lateMemberId)} {formatTime(late.lateJoinAt)} 합류</Chip>}
+      {/* 시안 4-3: 흰 카드 안에 날짜(굵게) · 장소(입력칸) · 팀원 줄 */}
+      <Card className="confirm-info">
+        <div className="confirm-info__row">
+          <span className="confirm-info__icon"><Icon name="calendar" size={16} /></span>
+          <strong>{m.startsAt ? `${formatMonthDay(m.startsAt)} ${formatTime(m.startsAt)} – ${formatTime(m.endsAt ?? m.startsAt)}` : '시간 미정'}</strong>
+        </div>
+        <div className="confirm-info__row">
+          <span className="confirm-info__icon"><Icon name="pin" size={16} /></span>
+          <input
+            className="confirm-info__place"
+            aria-label="회의 장소"
+            value={placeDraft ?? m.location ?? ''}
+            placeholder="장소 미정"
+            readOnly={!(needsConfirm && iAmOwner)}
+            onChange={(e) => setPlaceDraft(e.target.value)}
+          />
+        </div>
+        <div className="confirm-info__row">
+          <span className="confirm-info__icon"><Icon name="users" size={16} /></span>
+          <span className="grow">{(members.data ?? []).map((x) => x.nickname).join(', ')}</span>
+          {late?.lateJoinAt && <span className="confirm-info__late">{nameOf(members.data, late.lateMemberId)} {formatTime(late.lateJoinAt)} 합류</span>}
+        </div>
       </Card>
-      <Card title="안건 초안" desc="에이전트가 미리 정리했어요">
+      {confirmError && <Notice title="확정하지 못했어요">{confirmError}</Notice>}
+      <Card className="agenda-card" title="안건 초안" aside={<span className="muted small">에이전트가 미리 정리했어요</span>}>
         <ol className="agenda">
           {m.agendaItems.map((a, i) => (
             <li key={a.id}>
               <span className="agenda__num">{i + 1}</span>
               <span className="grow stack" style={{ gap: 0 }}>
                 <strong className="small">{a.text}</strong>
-                <span className="muted small">{extras.agendaSourceLabel(a.sourceKind)}</span>
+                <span className={`agenda__src agenda__src--${a.sourceKind}`}>{extras.agendaSourceLabel(a.sourceKind)}</span>
               </span>
             </li>
           ))}
@@ -549,7 +593,11 @@ export function Minutes({ roomId, meetingId }: { roomId: string; meetingId: stri
       nav={{ roomId, active: 'minutes' }}
     >
       <p className="muted small" style={{ marginTop: -8 }}>
-        {m.startsAt && `${formatTime(m.startsAt)} – ${USE_MOCK ? '15:52' : formatTime(m.endsAt ?? m.startsAt)}`} · {m.location?.replace('2층 ', '')} · {members.data?.length ?? 0}명
+        {[
+          m.startsAt && `${formatTime(m.startsAt)} – ${USE_MOCK ? '15:52' : formatTime(m.endsAt ?? m.startsAt)}`,
+          m.location?.replace('2층 ', ''),
+          `${members.data?.length ?? 0}명`,
+        ].filter(Boolean).join(' · ')}
       </p>
       {error && <Notice title="회의록을 확정하지 못했어요">{error}</Notice>}
 

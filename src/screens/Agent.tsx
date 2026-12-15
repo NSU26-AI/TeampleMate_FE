@@ -84,14 +84,16 @@ export function AgentRoom({ roomId }: { roomId: string }) {
     <Screen
       title={<AgentHeader title="팀플메이트" sub={`${room.data?.name ?? ''} · 팀원 ${members.data?.length ?? 0}`} />}
       back={`/rooms/${roomId}`}
-      right={
-        room.data?.isDemo ? (
-          <Button variant="ghost" small icon="clock" onClick={() => demo.mutate(3)} disabled={demo.isPending}>데모 방 · 3일 뒤로</Button>
-        ) : undefined
-      }
       nav={{ roomId, active: 'agent' }}
       footer={<Composer placeholder="팀플메이트에게 답하기" busy={send.isPending} onSend={(text) => send.mutateAsync({ text }).catch((e) => setError(errorMessage(e)))} />}
     >
+      {/* 데모 방 전용 시간 이동. 헤더 오른쪽에 두면 가운데 제목과 겹쳐서 본문 맨 위 한 줄로 뺐어요. */}
+      {room.data?.isDemo && (
+        <div className="demo-strip">
+          <span>데모 방</span>
+          <Button variant="secondary" small icon="clock" onClick={() => demo.mutate(3)} disabled={demo.isPending}>3일 뒤로</Button>
+        </div>
+      )}
       {messages.isError && <ErrorBox message={errorMessage(messages.error)} onRetry={() => messages.refetch()} />}
       {!messages.data && !messages.isError && <Loading />}
       {messages.data && list.length === 0 && <p className="muted small center">아직 에이전트와 나눈 대화가 없어요.</p>}
