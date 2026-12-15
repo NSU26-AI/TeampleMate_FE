@@ -30,7 +30,8 @@ export const api = {
   currentTimetable: () => request<T.Timetable>('/api/v1/users/me/timetables/current'), // A013
   timetable: (id: string) => request<T.Timetable>(`/api/v1/users/me/timetables/${id}`), // A014
   confirmTimetable: (id: string, body: T.TimetableConfirm) =>
-    request<T.Timetable>(`/api/v1/users/me/timetables/${id}/confirmation`, { method: 'PUT', body }), // A015
+    // A015는 Idempotency-Key가 필수예요(openapi). 빠뜨리면 BE가 본문과 상관없이 400 VALIDATION_ERROR(fieldErrors 비어 있음)를 줘요.
+    request<T.Timetable>(`/api/v1/users/me/timetables/${id}/confirmation`, { method: 'PUT', body, idempotencyKey: idem() }), // A015
   scheduleEvents: () => request<T.ScheduleEvent[]>('/api/v1/users/me/schedule-events'), // A016
   addScheduleEvent: (body: T.ScheduleEventInput) =>
     request<T.ScheduleEvent>('/api/v1/users/me/schedule-events', { method: 'POST', body, idempotencyKey: idem() }), // A017
@@ -75,7 +76,7 @@ export const api = {
   createTimeVote: (roomId: string, meetingId: string, body: T.MeetingVoteInput) =>
     request<T.Vote>(`${r(roomId)}/meetings/${meetingId}/time-votes`, { method: 'POST', body, idempotencyKey: idem() }), // A041
   confirmMeeting: (roomId: string, meetingId: string, body: T.MeetingConfirm) =>
-    request<T.Meeting>(`${r(roomId)}/meetings/${meetingId}/confirmation`, { method: 'PUT', body }), // A042
+    request<T.Meeting>(`${r(roomId)}/meetings/${meetingId}/confirmation`, { method: 'PUT', body, idempotencyKey: idem() }), // A042 (Idempotency-Key 필수)
   calendarUrl: (roomId: string, meetingId: string) => `${r(roomId)}/meetings/${meetingId}/calendar`, // A043
   updateAgenda: (roomId: string, meetingId: string, body: T.AgendaPatch) =>
     request<T.Meeting>(`${r(roomId)}/meetings/${meetingId}/agenda`, { method: 'PUT', body }), // A044

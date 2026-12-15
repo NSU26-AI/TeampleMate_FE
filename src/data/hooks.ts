@@ -13,11 +13,13 @@ async function mock<V>(value: V | (() => V)): Promise<V> {
   const v = typeof value === 'function' ? (value as () => V)() : value;
   return structuredClone(v);
 }
-function q<V>(key: QueryKey, liveFn: () => Promise<V>, mockValue: V | (() => V), enabled = true) {
+function q<V>(key: QueryKey, liveFn: () => Promise<V>, mockValue: V | (() => V), enabled = true, staleTime?: number) {
   return useQuery({
     queryKey: key,
     queryFn: () => (live ? liveFn() : mock(mockValue)),
     enabled,
+    // 화면에서 캐시를 직접 고치는 값(예: 시간표 초안 편집)은 화면이 다시 열려도 서버 값으로 덮어쓰지 않게 staleTime을 길게 줘요.
+    staleTime,
     // 401·403·404 같은 4xx는 다시 불러도 같은 결과라 재시도하지 않아요(기본값은 3번 재시도라 오류 화면이 7초쯤 늦게 떠요).
     retry: (count, err) => !(err instanceof ApiError && err.status >= 400 && err.status < 500) && count < 2,
   });
@@ -63,7 +65,9 @@ export const useTimetable = (enabled = true) => q(['timetable'], api.currentTime
 export const TIMETABLE_DRAFT_KEY = 'tm.timetableDraft';
 /** 초안 한 개를 ID로 불러요(A014). id가 없으면 부르지 않아요. */
 export const useTimetableById = (id: string | null) =>
-  q(['timetable', 'draft', id], () => api.timetable(id as string), () => db.timetable, id !== null);
+  // 2-4에서 고친 수업 칸은 확정(A015) 전까지 이 캐시에만 있어요. 2-3이 다시 열릴 때 서버 초안을 새로 받으면
+  // 고친 값이 사라지므로(staleTime 0이면 마운트마다 재요청) 초안은 다시 불러오지 않아요(Infinity).
+  q(['timetable', 'draft', id], () => api.timetable(id as string), () => db.timetable, id !== null, Infinity);
 export const useScheduleEvents = () => q(['schedule-events'], api.scheduleEvents, () => db.scheduleEvents);
 export const useConfirmTimetable = () =>
   useAct(
@@ -106,7 +110,7 @@ export const useMembers = (roomId: string) =>
   q(['members', roomId], () => api.members(roomId).then((list) => ((liveMyMemberId = list.find((m) => m.nickname === liveMyNickname)?.id ?? ''), list)), () => db.members[roomId] ?? db.members.r1);
 export const useCreateRoom = () =>
   useAct((b: T.RoomInput) => api.createRoom(b), (b) => {
-    const room: T.Room = { ...db.rooms[0], id: `r${Date.now()}`, name: b.name, deadlineAt: b.deadlineAt, progressPercent: 0, phase: 'PLAN', isDemo: false, nextMeetingId: null, nextMilestoneId: null };
+    const room: T.Room = { ...db.rooms[0], id: `r${Date.now()}`, name: b.name, deadlineAt: b.deadlineAt, progressPercent: 0, phase: 'PLANNING', isDemo: false, nextMeetingId: null, nextMilestoneId: null };
     db.rooms.unshift(room);
     db.members[room.id] = [{ ...db.members.r1[0] }];
     db.roomMeta[room.id] = { memberCount: 1, taskCount: 0, courseName: b.name, goal: '', startedOn: new Date().toISOString().slice(0, 10) };
@@ -186,6 +190,13 @@ export const useCastBallot = (roomId: string) =>
     },
     [['meeting-vote', roomId], ['votes', roomId]],
   );
+// A042: 투표로 채택된 시간으로 회의를 확정해요(방장만). 서버는 투표 결과를 기록해 두고 방장 확정을 기다려요.
+export const useConfirmMeeting = (roomId: string, meetingId: string) =>
+  useAct(
+    (b: T.MeetingConfirm) => api.confirmMeeting(roomId, meetingId, b),
+    () => db.meetings.r1.find((x) => x.id === meetingId)!,
+    [['meeting', roomId, meetingId], ['meetings', roomId], ['room', roomId]],
+  );
 export const useUpdateAgenda = (roomId: string, meetingId: string) =>
   useAct(
     (b: T.AgendaPatch) => api.updateAgenda(roomId, meetingId, b),
@@ -211,7 +222,24 @@ export const useCheckIn = (roomId: string, meetingId: string) =>
     p.attendanceStatus = 'ON_TIME';
     return p;
   }, [['participants', roomId, meetingId]]);
-export async function processRecording(roomId: string, meetingId: string, file: File | null, onProgress: (stage: number, p: number) => void) {
+// 같은 회의의 녹음 정리는 한 번에 하나만 돌려요. 화면이 다시 그려지거나(React StrictMode가 효과를 두 번 실행) 다시 열려도
+// 업로드·시작(A048) 요청이 중복되지 않게, 진행 중인 작업을 공유하고 진행률만 각 화면에 전달해요.
+// (중복되면 두 번째 요청이 409 INVALID_STATE를 받아 "회의록을 만들지 못했어요"가 잘못 떴어요.)
+const recordingRuns = new Map<string, { promise: Promise<void>; listeners: Set<(stage: number, p: number) => void> }>();
+export function processRecording(roomId: string, meetingId: string, file: File | null, onProgress: (stage: number, p: number) => void): Promise<void> {
+  if (!(live && file)) return runRecording(roomId, meetingId, file, onProgress);
+  const key = `${roomId}:${meetingId}`;
+  let run = recordingRuns.get(key);
+  if (!run) {
+    const listeners = new Set<(stage: number, p: number) => void>();
+    const promise = runRecording(roomId, meetingId, file, (st, pc) => listeners.forEach((fn) => fn(st, pc))).finally(() => recordingRuns.delete(key));
+    run = { promise, listeners };
+    recordingRuns.set(key, run);
+  }
+  run.listeners.add(onProgress);
+  return run.promise;
+}
+async function runRecording(roomId: string, meetingId: string, file: File | null, onProgress: (stage: number, p: number) => void) {
   if (live && file) {
     const f = await api.uploadFile(file, 'RECORDING', roomId);
     onProgress(1, 100);
@@ -238,7 +266,9 @@ export const useMapSpeaker = (roomId: string, meetingId: string) =>
     },
     [['minutes', roomId, meetingId]],
   );
-export const useDevilCards = (roomId: string, meetingId: string) => q(['devil', roomId, meetingId], () => api.devilCards(roomId, meetingId), () => db.devilCards);
+// 악마의 변호인(A054)은 P2라 아직 서버에 없어요(404). 오류가 아니라 "카드 없음"으로 보고 빈 목록을 돌려줘요.
+export const useDevilCards = (roomId: string, meetingId: string) =>
+  q(['devil', roomId, meetingId], () => api.devilCards(roomId, meetingId).catch((e) => { if (e instanceof ApiError && e.status === 404) return [] as typeof db.devilCards; throw e; }), () => db.devilCards);
 export const useRespondDevil = (roomId: string, meetingId: string) =>
   useAct(
     ({ cardId, action }: { cardId: string; action: T.DevilAction['action'] }) => api.respondDevilCard(roomId, meetingId, cardId, { action }),
@@ -378,7 +408,10 @@ export const useRespondApproval = (roomId: string) =>
   );
 
 // ── 점검·리포트 ──────────────────────────────────────
-export const useReadiness = (roomId: string) => q(['readiness', roomId], () => api.readiness(roomId), () => db.readiness);
+// 제출 전 점검(A080, P1)은 점검을 한 번도 안 돌린 방이면 404예요. 오류가 아니라 "아직 결과 없음"이라서 null로 바꿔
+// 방 홈의 점검 카드만 숨기고, 콘솔·네트워크에 실패 요청처럼 남지 않게 해요. 다른 상태 코드는 그대로 오류로 둬요.
+export const useReadiness = (roomId: string) =>
+  q<T.Readiness | null>(['readiness', roomId], () => api.readiness(roomId).catch((e) => { if (e instanceof ApiError && e.status === 404) return null; throw e; }), () => db.readiness);
 export const useReport = (roomId: string, reportId: string) => q(['report', roomId, reportId], () => api.report(roomId, reportId), () => db.report);
 export const useSaveExplanation = (roomId: string, reportId: string) =>
   useAct(
