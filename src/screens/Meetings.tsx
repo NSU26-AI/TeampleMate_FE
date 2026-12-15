@@ -347,7 +347,9 @@ export function MeetingStart({ roomId, meetingId }: { roomId: string; meetingId:
       back={`/rooms/${roomId}`}
       footer={
         <div className="meet-footer">
-          <Button icon="upload" onClick={() => navigate(`/rooms/${roomId}/meetings/${meetingId}/upload`)}>녹음 파일 올리기</Button>
+          {/* 서버(A048)가 참석 예정자 전원의 녹음 동의가 없으면 회의 정리를 거절해요(기획서: 전원 동의가 있어야 시작).
+              동의가 모이기 전에 올리면 큰 파일을 올린 뒤에야 실패하므로, 실제 서버에서는 전원 동의 전에 막아요. */}
+          <Button icon="upload" disabled={!USE_MOCK && !allAgreed} onClick={() => navigate(`/rooms/${roomId}/meetings/${meetingId}/upload`)}>녹음 파일 올리기</Button>
           {/* 시안: 연보라 채움 + 보라 글씨. 전원 동의 전에는 누를 수 없지만 모양은 그대로 둬요(meeting.css) */}
           <Button variant="secondary" disabled={!allAgreed} onClick={() => navigate(`/rooms/${roomId}/meetings/${meetingId}/record`)}>앱으로 직접 녹음하기 (선택)</Button>
         </div>
