@@ -5,6 +5,7 @@ import { api } from '../api/endpoints';
 import { ApiError, USE_MOCK, waitForJob } from '../api/client';
 import type * as T from '../api/types';
 import { db, ME_MEMBER_ID, mockEvidenceEvents } from '../mocks/db';
+import { agendaSourceLabel } from '../lib/meetingLabels';
 
 const live = !USE_MOCK;
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
@@ -620,7 +621,8 @@ export const extras = {
   scheduleShared: (memberId: string) => (live ? undefined : db.scheduleShared[memberId]),
   lowConfidence: () => (live ? {} : db.timetableLowConfidence),
   assignmentUncertain: () => (live ? [] : db.assignmentUncertain),
-  agendaSourceLabel: (kind: string) => db.agendaSourceLabel[kind] ?? '직접 추가',
+  // 실제 서버에서는 시연용 사전(막힌 작업 · 민영 등)을 쓰지 않고 서버 출처 값(AgendaSourceKind)을 라벨로 바꿔요.
+  agendaSourceLabel: (kind: string) => (live ? agendaSourceLabel(kind) : db.agendaSourceLabel[kind] ?? agendaSourceLabel(kind)),
   conflictNote: (id: string | null) => (id && !live ? db.conflictNote[id] : id ? '이전 결정을 바꿨어요' : undefined),
   freeGrid: () => db.freeGrid,
   meetingVoters: (optionId: string) => (live ? [] : db.meetingVoters[optionId] ?? []),
