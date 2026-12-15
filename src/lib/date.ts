@@ -116,3 +116,15 @@ export function formatMonthDayPlain(date: string): string {
   const p = parts(date);
   return `${p.m}월 ${p.d}일`;
 }
+
+/** 한 학기 길이(주). 사용자 결정: 15주차 기준, 휴강·공휴일은 고려하지 않아요. */
+export const TERM_WEEKS = 15;
+/**
+ * 시간표 확정(A015) 때 WEEKLY 수업에 보내는 반복 기간.
+ * BE는 이 기간(validUntil 당일 포함)으로 반복 수업을 잘라 바쁜 시간·회의 후보·담당 후보를 계산해요.
+ * 학기 시작일을 고정하면 이미 학기 중인 사용자의 시간표가 짧아지므로 '확정하는 날부터 15주(105일 뒤)'로 잡아요.
+ * 순수 함수라서 오늘 날짜를 인자로 받아요(시연 모드의 today()는 11/22 고정이라 테스트에서 주입해요).
+ */
+export function termRange(todayStr: string): { validFrom: string; validUntil: string } {
+  return { validFrom: todayStr, validUntil: addDays(todayStr, TERM_WEEKS * 7) };
+}

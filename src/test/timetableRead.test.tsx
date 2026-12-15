@@ -17,7 +17,11 @@ vi.mock('../api/client', async (importOriginal) => ({
 import { waitForJob } from '../api/client';
 import { api } from '../api/endpoints';
 import { TIMETABLE_DRAFT_KEY } from '../data/hooks';
-import { TimetableReading, TimetableReview } from '../screens/Onboarding';
+import { TimetableReading, TimetableReview, TimetableUpload } from '../screens/Onboarding';
+import { ToastHost, resetToast } from '../components/ui';
+import { termRange } from '../lib/date';
+import { today } from '../lib/date';
+import { COMING_SOON_MESSAGE } from '../lib/messages';
 
 const failedJob: T.Job = { id: 'j1', kind: 'TIMETABLE_PARSE', status: 'FAILED', stage: 'EXTRACT', resourceType: 'TIMETABLE', resourceId: '77', errorCode: 'EXTRACTION_FAILED', manualEntryAvailable: true };
 const okJob: T.Job = { ...failedJob, id: 'j2', status: 'SUCCEEDED', errorCode: null, manualEntryAvailable: false };
@@ -106,5 +110,45 @@ describe('2-3 확정 본문', () => {
       expect(e.validFrom).toBeTruthy();
       expect(e.validUntil).toBeTruthy();
     }
+  });
+
+  it('반복 기간은 하드코딩이 아니라 확정하는 날부터 15주예요(기간이 없는 칸만 채워요)', async () => {
+    sessionStorage.setItem(TIMETABLE_DRAFT_KEY, '77');
+    const draft: T.Timetable = {
+      id: '77', state: 'DRAFT', version: 1,
+      events: [
+        { id: '501', kind: 'CLASS', title: '자료구조', recurrence: 'WEEKLY', dayOfWeek: 1, startTime: '09:00', endTime: '10:30', timezone: 'Asia/Seoul' },
+      ],
+    };
+    vi.spyOn(api, 'timetable').mockResolvedValue(draft);
+    vi.spyOn(api, 'scheduleEvents').mockResolvedValue([]);
+    const confirm = vi.spyOn(api, 'confirmTimetable').mockResolvedValue({ ...draft, state: 'CONFIRMED', version: 2 });
+    setup(<TimetableReview />);
+
+    fireEvent.click(await screen.findByRole('button', { name: '이대로 저장하기' }));
+    await waitFor(() => expect(confirm).toHaveBeenCalled());
+    const [, body] = confirm.mock.calls[0];
+    const expected = termRange(today());
+    expect(body.events[0].validFrom).toBe(expected.validFrom);
+    expect(body.events[0].validUntil).toBe(expected.validUntil);
+    // 예전 하드코딩 값이 아니에요.
+    expect(body.events[0].validFrom).not.toBe('2026-09-01');
+    expect(body.events[0].validUntil).not.toBe('2026-12-21');
+  });
+});
+
+describe('2-1 사진 없이 직접 입력', () => {
+  it('눌러도 이동하지 않고 안내 토스트만 떠요(API 호출 없음)', async () => {
+    const start = vi.spyOn(api, 'startTimetableRead');
+    start.mockClear();
+    const timetable = vi.spyOn(api, 'timetable');
+    // 토스트 문구를 그리는 ToastHost를 같이 렌더해요.
+    resetToast();
+    setup(<><TimetableUpload /><ToastHost /></>);
+    fireEvent.click(await screen.findByRole('button', { name: '사진 없이 직접 입력할게요' }));
+    expect(screen.getByText(COMING_SOON_MESSAGE)).toHaveAttribute('role', 'status');
+    expect(window.location.hash).toBe('#/start');
+    expect(start).not.toHaveBeenCalled();
+    expect(timetable).not.toHaveBeenCalled();
   });
 });

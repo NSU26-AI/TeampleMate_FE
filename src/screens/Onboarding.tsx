@@ -7,7 +7,7 @@ import { api } from '../api/endpoints';
 import { USE_MOCK, errorMessage, refreshAccessToken } from '../api/client';
 import type * as T from '../api/types';
 import { TIMETABLE_DRAFT_KEY, extras, readTimetable, retryTimetableRead, useAddScheduleEvent, useConfirmTimetable, useScheduleEvents, useTimetable, useTimetableById } from '../data/hooks';
-import { formatDayWithWeekday, formatFullDate, fromDateInput } from '../lib/date';
+import { formatDayWithWeekday, formatFullDate, fromDateInput, termRange, today } from '../lib/date';
 import { navigate } from '../router';
 import '../styles/onboard.css';
 
@@ -165,7 +165,9 @@ export function TimetableUpload() {
       footer={
         <div className="stack" style={{ gap: 6 }}>
           <Button onClick={start} disabled={(!file && !demo) || busy}>시간표 읽기</Button>
-          <Button variant="ghost" onClick={() => navigate('/timetable/review?manual=1')}>사진 없이 직접 입력할게요</Button>
+          {/* 사진이 없으면 시간표 초안이 없어 2-3이 막혀요(파일 없이 빈 초안을 만드는 API가 없음). 추후 고도화로 넘겨 안내만 해요.
+              읽기 실패 때 2-2에 나오는 "직접 입력하기"(실패한 작업의 초안을 여는 동작)와는 다른 버튼이에요. */}
+          <Button variant="ghost" onClick={comingSoon}>사진 없이 직접 입력할게요</Button>
         </div>
       }
     >
@@ -380,9 +382,11 @@ export function TimetableReview() {
   const save = async () => {
     setError(null);
     try {
+      // 반복 기간이 없는 칸에는 확정하는 날부터 15주를 채워요(BE가 이 기간으로 반복 수업을 펼쳐 빈 시간을 계산해요).
+      const term = termRange(today());
       await confirm.mutateAsync({
         id: tt.data!.id,
-        body: { version: tt.data!.version, events: events.map(({ id: _id, ...rest }) => ({ ...rest, validFrom: rest.validFrom ?? '2026-09-01', validUntil: rest.validUntil ?? '2026-12-21' })) },
+        body: { version: tt.data!.version, events: events.map(({ id: _id, ...rest }) => ({ ...rest, validFrom: rest.validFrom ?? term.validFrom, validUntil: rest.validUntil ?? term.validUntil })) },
       });
       // 3-4 초대 화면에서 시간표 등록하러 왔다면 그 초대 화면으로 돌아가요.
       const invite = sessionStorage.getItem(PENDING_INVITE_KEY);
