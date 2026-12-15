@@ -6,7 +6,7 @@ import { PlanConfirm } from './screens/PlanConfirm';
 import { MeetingConfirmed, MeetingFind, MeetingProcessing, MeetingRecord, MeetingStart, MeetingVote, Minutes, RecordingUpload } from './screens/Meetings';
 import { TaskAssignments, TaskBoard, TaskDetail, TaskNew } from './screens/Tasks';
 import { AgentPrivate, AgentRoom } from './screens/Agent';
-import { Readiness, ReportScreen } from './screens/Wrapup';
+import { Readiness, ReportRoute, ReportStart } from './screens/Wrapup';
 import { ScreenIndex, SCREEN_LIST } from './screens/ScreenIndex';
 import { Screen, Notice, Button, ToastHost } from './components/ui';
 import { navigate } from './router';
@@ -46,7 +46,8 @@ const routes = [
   { pattern: `${R}/agent`, render: (p: Record<string, string>) => <AgentRoom roomId={p.roomId} /> },
   { pattern: `${R}/agent/private`, render: (p: Record<string, string>) => <AgentPrivate roomId={p.roomId} /> },
   { pattern: `${R}/readiness`, render: (p: Record<string, string>) => <Readiness roomId={p.roomId} /> },
-  { pattern: `${R}/reports/:reportId`, render: (p: Record<string, string>) => <ReportScreen roomId={p.roomId} reportId={p.reportId} /> },
+  { pattern: `${R}/report/new`, render: (p: Record<string, string>) => <ReportStart roomId={p.roomId} standalone /> },
+  { pattern: `${R}/reports/:reportId`, render: (p: Record<string, string>) => <ReportRoute roomId={p.roomId} reportId={p.reportId} /> },
   { pattern: '/screens', render: () => <ScreenIndex /> },
 ];
 

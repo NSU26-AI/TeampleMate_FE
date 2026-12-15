@@ -235,6 +235,16 @@
 /* 제출 전 점검 진입: 연보라 얇은 띠 */
 .rh-ready { display: flex; align-items: center; gap: 10px; min-height: 32px; margin-top: -3px; padding: 6px 14px; border-radius: 12px; background: #eee9ff; color: #5f33e1; font-size: 12px; line-height: 18px; font-weight: 700; text-decoration: none; width: 100%; border: 0; font-family: inherit; text-align: left; cursor: pointer; }
 
+/* 같은 모양의 띠가 연달아 올 때(제출 전 점검 아래 기여 기록 리포트)는 위쪽 겹침(-3px) 대신 간격을 줘요. */
+.rh-ready--next { margin-top: 6px; }
+/* 진행 상황 카드 위쪽의 방 진행률 줄: 왼쪽 이름, 오른쪽 %, 아래 막대 */
+.rh-progress { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; font-size: 12px; line-height: 16px; color: var(--c-sub); }
+.rh-progress strong { font-size: 14px; color: var(--c-primary); }
+.rh-stats .progress { margin-bottom: 12px; }
+/* 방장 전용 설정 줄: 시안 톤을 해치지 않게 흐린 한 줄 */
+.rh-setting { display: flex; align-items: center; gap: 8px; margin-top: 10px; padding: 0 6px; font-size: 12px; line-height: 18px; color: var(--c-sub); }
+.rh-setting__btn { border: 0; background: none; font-family: inherit; cursor: pointer; }
+
 /* ───────── 3-6 과제 안내문 올리기 ───────── */
 .screen:has([data-s="3-6"]) > .blob--a { width: 110px; height: 110px; right: -45px; top: 110px; background: #e4dcff; }
 .screen:has([data-s="3-6"]) > .blob--b { width: 130px; height: 130px; left: -55px; top: 500px; background: #ffd0e6; }
