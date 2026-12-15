@@ -28,6 +28,18 @@ export function rememberReportId(roomId: string, reportId: string) {
   }
 }
 
+/** 기억한 id 가 이 id 와 같을 때만 지워요(다른 새 id 를 기억하고 있다면 건드리지 않아요). */
+export function forgetReportId(roomId: string, reportId: string) {
+  try {
+    const all = read();
+    if (all[roomId] !== reportId) return;
+    delete all[roomId];
+    localStorage.setItem(KEY, JSON.stringify(all));
+  } catch {
+    /* 저장소가 막힌 브라우저에서는 지우지 못할 뿐이라 무시해요. */
+  }
+}
+
 /** 이 기기에서 기억한 이 방의 리포트 id. 없으면 null. */
 export function recalledReportId(roomId: string): string | null {
   return read()[roomId] ?? null;

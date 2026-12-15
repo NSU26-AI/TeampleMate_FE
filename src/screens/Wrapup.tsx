@@ -7,7 +7,7 @@ import type * as T from '../api/types';
 import { extras, myMemberId, useAssignment, useConfirmReport, useCreateReport, useRoom, useEvidenceEvents, useMembers, useReadiness, useReport, useSaveExplanation, useTaskTitle } from '../data/hooks';
 import { dLabel, formatDayTime, formatDayWithWeekday, formatShortDay, toDateInput } from '../lib/date';
 import { navigate } from '../router';
-import { rememberReportId } from '../lib/reportMemory';
+import { forgetReportId, rememberReportId } from '../lib/reportMemory';
 import { avatarTone } from './Rooms';
 
 const READY: Record<T.Readiness['items'][number]['status'], { label: string; tone: Tone }> = {
@@ -68,9 +68,14 @@ export function ReportStart({ roomId, standalone = false }: { roomId: string; st
 export function ReportRoute({ roomId, reportId }: { roomId: string; reportId: string }) {
   const report = useReport(roomId, reportId);
   const loaded = !!report.data;
+  // BE 는 새 버전을 만들면 이전 버전을 SUPERSEDED 로 바꾸지만 조회는 그대로 200 이에요(ReportConfirmService.get).
+  // 대체된 옛 버전은 기억하지 않고(기억해 둔 새 id 를 덮어쓰면 안 돼요), 기억해 둔 id 가 옛 버전이면 지워요.
+  const superseded = report.data?.status === 'SUPERSEDED';
   useEffect(() => {
-    if (loaded && !USE_MOCK) rememberReportId(roomId, reportId);
-  }, [loaded, roomId, reportId]);
+    if (!loaded || USE_MOCK) return;
+    if (superseded) forgetReportId(roomId, reportId);
+    else rememberReportId(roomId, reportId);
+  }, [loaded, superseded, roomId, reportId]);
   return <ReportScreen roomId={roomId} reportId={reportId} />;
 }
 
@@ -138,6 +143,8 @@ export function ReportScreen({ roomId, reportId }: { roomId: string; reportId: s
   if (report.isError) return <Screen title="기여 기록 리포트" back={`/rooms/${roomId}`}><ErrorBox message={errorMessage(report.error)} onRetry={() => report.refetch()} /></Screen>;
   if (!report.data) return <Screen title="기여 기록 리포트" back={`/rooms/${roomId}`}><Loading /></Screen>;
   const rp = report.data;
+  // 방장이 리포트를 다시 만들면 이 버전은 대체돼서, 설명 저장·확인(A083·A084)이 409 INVALID_STATE 로 거절돼요.
+  const superseded = rp.status === 'SUPERSEDED';
   const me = rp.members.find((m) => m.memberId === myMemberId(roomId)) ?? rp.members[0];
   const explanation = text ?? me.explanation ?? '';
   // PRD F-16: 팀원 전원이 확인해야 제출용 PDF를 만들 수 있어요.
@@ -159,12 +166,13 @@ export function ReportScreen({ roomId, reportId }: { roomId: string; reportId: s
       back={`/rooms/${roomId}`}
       footer={
         <div className="stack" style={{ gap: 6 }}>
-          <Button onClick={submit} disabled={me.confirmed || confirm.isPending || save.isPending}>{me.confirmed ? '내 항목을 확인했어요' : '내 항목 확인하기'}</Button>
+          <Button onClick={submit} disabled={me.confirmed || superseded || confirm.isPending || save.isPending}>{me.confirmed ? '내 항목을 확인했어요' : '내 항목 확인하기'}</Button>
           {/* PDF 생성(A085)은 백엔드에 없어서, 전원 확인 뒤에도 누르면 안내만 보여줘요. */}
           <Button variant="ghost" icon="file" onClick={comingSoon} disabled={!allConfirmed}>PDF 인쇄 · 전원 확인 후 생성</Button>
         </div>
       }
     >
+      {superseded && <Notice tone="warn" icon="info" title="새 버전이 만들어졌어요">이 리포트는 새 버전으로 바뀌었어요. 방장에게 새 리포트 주소를 받아 열어 주세요.</Notice>}
       <Card className="facts">
         <div><span className="muted small">프로젝트</span><strong className="small">{rp.courseName}</strong></div>
         <div><span className="muted small">기간</span><strong className="small">{formatShortDay(rp.periodStart)} – {formatShortDay(rp.periodEnd)}</strong></div>
@@ -189,7 +197,7 @@ export function ReportScreen({ roomId, reportId }: { roomId: string; reportId: s
           <div><dt>회의 참석</dt><dd>{me.totalMeetings}회 중 {me.attendedMeetings}회{late !== undefined ? ` · 늦은 도착 ${late}회` : ''}</dd></div>
         </dl>
         <Field label="내 설명 한 줄 (선택)">
-          <textarea className="field" rows={2} maxLength={100} value={explanation} disabled={me.confirmed} onChange={(e) => setText(e.target.value)} placeholder="기록만으로 전하기 어려운 사정을 적어요" />
+          <textarea className="field" rows={2} maxLength={100} value={explanation} disabled={me.confirmed || superseded} onChange={(e) => setText(e.target.value)} placeholder="기록만으로 전하기 어려운 사정을 적어요" />
         </Field>
       </Card>
       <Card title="확인 현황">
