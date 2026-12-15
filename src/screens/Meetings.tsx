@@ -3,7 +3,7 @@
 import '../styles/meeting.css';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, Screen, Segmented, Sheet } from '../components/ui';
+import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, Screen, Segmented, Sheet, comingSoon } from '../components/ui';
 import { api } from '../api/endpoints';
 import { ApiError, USE_MOCK, errorMessage } from '../api/client';
 import type * as T from '../api/types';
@@ -27,7 +27,6 @@ import {
   useMembers,
   useMinutes,
   useParticipants,
-  useRespondDevil,
   useUpdateAgenda,
   useUtterances,
   isMock,
@@ -351,7 +350,8 @@ export function MeetingStart({ roomId, meetingId }: { roomId: string; meetingId:
               동의가 모이기 전에 올리면 큰 파일을 올린 뒤에야 실패하므로, 실제 서버에서는 전원 동의 전에 막아요. */}
           <Button icon="upload" disabled={!USE_MOCK && !allAgreed} onClick={() => navigate(`/rooms/${roomId}/meetings/${meetingId}/upload`)}>녹음 파일 올리기</Button>
           {/* 시안: 연보라 채움 + 보라 글씨. 전원 동의 전에는 누를 수 없지만 모양은 그대로 둬요(meeting.css) */}
-          <Button variant="secondary" disabled={!allAgreed} onClick={() => navigate(`/rooms/${roomId}/meetings/${meetingId}/record`)}>앱으로 직접 녹음하기 (선택)</Button>
+          {/* 앱 안 녹음(5-3)은 이번 범위 밖이라 화면을 옮기지 않고 안내만 보여줘요. */}
+          <Button variant="secondary" disabled={!allAgreed} onClick={comingSoon}>앱으로 직접 녹음하기 (선택)</Button>
         </div>
       }
     >
@@ -609,7 +609,6 @@ export function Minutes({ roomId, meetingId }: { roomId: string; meetingId: stri
   const minutes = useMinutes(roomId, meetingId);
   const members = useMembers(roomId);
   const devil = useDevilCards(roomId, meetingId);
-  const respond = useRespondDevil(roomId, meetingId);
   const mapSpeaker = useMapSpeaker(roomId, meetingId);
   const confirm = useConfirmMinutes(roomId, meetingId);
   const [speakerSheet, setSpeakerSheet] = useState<T.Speaker | null>(null);
@@ -697,9 +696,10 @@ export function Minutes({ roomId, meetingId }: { roomId: string; meetingId: stri
           <p className="mn-devil__q"><strong>“{mn.decisions.find((d) => d.id === c.decisionId)?.text}”</strong>에 질문</p>
           <p className="mn-devil__body">{c.question}</p>
           <p className="mn-devil__note">결정을 뒤집지 않고 질문만 던져요.</p>
+          {/* 악마의 변호인(A054~A055)은 백엔드에 없어서 두 버튼 모두 안내만 보여줘요. */}
           <div className="mn-devil__actions">
-            <Button variant="secondary" small onClick={() => respond.mutate({ cardId: c.id, action: 'DISMISS' })}>괜찮아요, 그대로 가요</Button>
-            <Button small onClick={() => respond.mutate({ cardId: c.id, action: 'ADD_TO_AGENDA' })}>다음 회의 안건으로</Button>
+            <Button variant="secondary" small onClick={comingSoon}>괜찮아요, 그대로 가요</Button>
+            <Button small onClick={comingSoon}>다음 회의 안건으로</Button>
           </div>
         </Card>
       ))}

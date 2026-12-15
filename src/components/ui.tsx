@@ -1,4 +1,5 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { COMING_SOON_MESSAGE } from '../lib/messages';
 import { makeQr } from '../lib/qr';
 import { Icon, type IconName } from './Icon';
 import { goBack, navigate } from '../router';
@@ -314,5 +315,65 @@ export function QrCode({ value, size = 176, label }: { value: string; size?: num
       <rect width={total} height={total} fill="#fff" />
       <path d={d} fill="var(--c-ink)" />
     </svg>
+  );
+}
+
+// ── 토스트(화면 아래에 잠깐 뜨는 안내) ───────────────────────────
+// 비P0(이번 범위 밖) 기능의 진입점을 누르면 화면을 옮기거나 API를 부르지 않고 이 안내만 보여줘요.
+// 상태를 React 컨텍스트가 아니라 모듈 안에 두어서, 어느 화면의 이벤트 핸들러에서든 comingSoon()만 부르면 돼요.
+
+/** 토스트가 떠 있는 시간(밀리초) */
+export const TOAST_DURATION_MS = 2500;
+
+let toastMessage: string | null = null;
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
+const toastListeners = new Set<() => void>();
+
+function emitToast() {
+  toastListeners.forEach((fn) => fn());
+}
+
+/** 토스트를 보여줘요. 이미 떠 있으면 문구를 바꾸고 2.5초를 처음부터 다시 세요. */
+export function showToast(message: string) {
+  if (toastTimer) clearTimeout(toastTimer);
+  toastMessage = message;
+  emitToast();
+  toastTimer = setTimeout(() => {
+    toastMessage = null;
+    toastTimer = null;
+    emitToast();
+  }, TOAST_DURATION_MS);
+}
+
+/** 비P0 기능 안내. 문구는 lib/messages.ts의 COMING_SOON_MESSAGE 한 곳에서만 정해요. */
+export function comingSoon() {
+  showToast(COMING_SOON_MESSAGE);
+}
+
+/** 테스트에서 토스트 상태를 비울 때 써요(타이머도 같이 정리). */
+export function resetToast() {
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = null;
+  toastMessage = null;
+  emitToast();
+}
+
+/**
+ * 토스트를 그리는 곳. 앱 루트(App.tsx)에서 한 번만 렌더해요.
+ * role="status"라서 화면 낭독기가 문구를 읽어 줘요. 떠 있지 않을 때는 아무것도 그리지 않아요.
+ */
+export function ToastHost() {
+  const message = useSyncExternalStore(
+    (cb) => {
+      toastListeners.add(cb);
+      return () => toastListeners.delete(cb);
+    },
+    () => toastMessage,
+  );
+  if (!message) return null;
+  return (
+    <div className="toast" role="status">
+      {message}
+    </div>
   );
 }

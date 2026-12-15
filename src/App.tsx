@@ -8,7 +8,7 @@ import { TaskAssignments, TaskBoard, TaskDetail, TaskNew } from './screens/Tasks
 import { AgentPrivate, AgentRoom } from './screens/Agent';
 import { Readiness, ReportScreen } from './screens/Wrapup';
 import { ScreenIndex, SCREEN_LIST } from './screens/ScreenIndex';
-import { Screen, Notice, Button } from './components/ui';
+import { Screen, Notice, Button, ToastHost } from './components/ui';
 import { navigate } from './router';
 import { useEffect } from 'react';
 import { setSignedOutHandler } from './api/client';
@@ -72,6 +72,8 @@ export function App() {
   return (
     <>
       <Router routes={routes} notFound={<NotFound />} />
+      {/* 비P0 기능 안내(comingSoon)가 뜨는 곳. 앱 전체에서 한 번만 그려요. */}
+      <ToastHost />
       {import.meta.env.DEV && (
         <a className="dev-fab" href="#/screens" aria-label={`화면 목록 (${SCREEN_LIST.length}개)`}>
           화면

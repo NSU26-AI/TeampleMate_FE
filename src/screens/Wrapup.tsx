@@ -1,9 +1,8 @@
 // 7-1 제출 전 점검, 7-2 기여 기록 리포트
 import { useState, type ReactNode } from 'react';
 import { Icon } from '../components/Icon';
-import { AgentBubble, Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Screen, Sheet, type Tone } from '../components/ui';
-import { api } from '../api/endpoints';
-import { ApiError, USE_MOCK, downloadFile, errorMessage } from '../api/client';
+import { AgentBubble, Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Screen, Sheet, comingSoon, type Tone } from '../components/ui';
+import { ApiError, USE_MOCK, errorMessage } from '../api/client';
 import type * as T from '../api/types';
 import { extras, myMemberId, useAssignment, useConfirmReport, useCreateReport, useRoom, useEvidenceEvents, useMembers, useReadiness, useReport, useSaveExplanation, useTaskTitle } from '../data/hooks';
 import { dLabel, formatDayTime, formatDayWithWeekday, formatShortDay, toDateInput } from '../lib/date';
@@ -120,6 +119,7 @@ export function ReportScreen({ roomId, reportId }: { roomId: string; reportId: s
   const rp = report.data;
   const me = rp.members.find((m) => m.memberId === myMemberId(roomId)) ?? rp.members[0];
   const explanation = text ?? me.explanation ?? '';
+  // PRD F-16: 팀원 전원이 확인해야 제출용 PDF를 만들 수 있어요.
   const allConfirmed = rp.members.every((m) => m.confirmed);
   const late = extras.lateArrivals(me.memberId);
   const handedTo = USE_MOCK && me.handedOverTaskIds.length ? ' · 재배분 투표로 지훈님에게' : '';
@@ -132,11 +132,6 @@ export function ReportScreen({ roomId, reportId }: { roomId: string; reportId: s
       setError(errorMessage(e));
     }
   };
-  // 파일 받기에도 로그인 토큰이 필요해서 새 창 대신 토큰을 붙여 내려받아요.
-  const pdf = () => {
-    if (!rp.pdfFileId || USE_MOCK) return;
-    downloadFile(api.fileUrl(rp.pdfFileId), `기여기록리포트_${rp.courseName}.pdf`).catch(() => undefined);
-  };
   return (
     <Screen
       title="기여 기록 리포트"
@@ -144,7 +139,8 @@ export function ReportScreen({ roomId, reportId }: { roomId: string; reportId: s
       footer={
         <div className="stack" style={{ gap: 6 }}>
           <Button onClick={submit} disabled={me.confirmed || confirm.isPending || save.isPending}>{me.confirmed ? '내 항목을 확인했어요' : '내 항목 확인하기'}</Button>
-          <Button variant="ghost" icon="file" onClick={pdf} disabled={!allConfirmed || !rp.pdfFileId}>PDF 인쇄 · 전원 확인 후 생성</Button>
+          {/* PDF 생성(A085)은 백엔드에 없어서, 전원 확인 뒤에도 누르면 안내만 보여줘요. */}
+          <Button variant="ghost" icon="file" onClick={comingSoon} disabled={!allConfirmed}>PDF 인쇄 · 전원 확인 후 생성</Button>
         </div>
       }
     >

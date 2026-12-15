@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../components/Icon';
-import { Button, Card, Chip, ErrorBox, Loading, Notice, Ring, Screen, Segmented } from '../components/ui';
+import { Button, Card, Chip, ErrorBox, Loading, Notice, Ring, Screen, Segmented, comingSoon } from '../components/ui';
 import { api } from '../api/endpoints';
 import { USE_MOCK, errorMessage, refreshAccessToken } from '../api/client';
 import type * as T from '../api/types';
@@ -377,7 +377,8 @@ export function TimetableReview() {
       )}
       {error && <Notice title="저장하지 못했어요">{error}</Notice>}
       <TimetableGrid events={events} low={low} onSelect={(id) => navigate(`/timetable/class/${id}`)} />
-      <button type="button" className="card other-events" onClick={() => navigate('/schedule/new')}>
+      {/* 수업 외 일정(A016~A019)은 백엔드에 없어서 화면을 옮기지 않고 안내만 보여줘요. */}
+      <button type="button" className="card other-events" onClick={comingSoon}>
         <span className="other-events__icon"><Icon name="plus" size={18} /></span>
         <span className="grow">
           <strong>수업 외 일정 {otherList.length}개</strong>

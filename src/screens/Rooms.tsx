@@ -1,7 +1,7 @@
 // 3-1 홈, 3-2 방 만들기, 3-3 팀원 초대, 3-4 초대 링크로 입장, 3-5 방 홈, 3-6 과제 안내문 업로드
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, QrCode, Screen, SectionLabel, Toggle } from '../components/ui';
+import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, QrCode, Screen, SectionLabel, Toggle, comingSoon } from '../components/ui';
 import { api } from '../api/endpoints';
 import { ApiError, USE_MOCK, errorMessage } from '../api/client';
 import type * as T from '../api/types';
@@ -170,7 +170,7 @@ export function RoomNew() {
   const [deadline, setDeadline] = useState(USE_MOCK ? '2026-12-17' : '');
   const [error, setError] = useState<string | null>(null);
   const valid = name.trim().length > 0 && name.trim().length <= 30 && deadline >= today();
-  const submit = async (thenUpload: boolean) => {
+  const submit = async () => {
     setError(null);
     try {
       const nick = me.data?.nickname ?? '';
@@ -182,13 +182,14 @@ export function RoomNew() {
         shareSchedule: true,
         acceptContributionNotice: true,
       });
-      navigate(thenUpload ? `/rooms/${room.id}/assignment/upload` : `/rooms/${room.id}/invite`);
+      // 과제 안내문 올리기(A031~A036)는 백엔드에 없어서 방을 만든 뒤에는 항상 초대 화면으로 가요.
+      navigate(`/rooms/${room.id}/invite`);
     } catch (e) {
       setError(errorMessage(e));
     }
   };
   return (
-    <Screen title="방 만들기" back="/" footer={<Button onClick={() => submit(false)} disabled={!valid || create.isPending}>방 만들고 초대하기</Button>}>
+    <Screen title="방 만들기" back="/" footer={<Button onClick={submit} disabled={!valid || create.isPending}>방 만들고 초대하기</Button>}>
       <OnbMark id="3-2" />
       {/* 시안 3-2: 라벨이 카드 안쪽 위에 작게 들어가고, 마감일은 깃발 아이콘 + 큰 날짜 카드예요. */}
       <label className="rn-card">
@@ -211,7 +212,7 @@ export function RoomNew() {
         <div className="upload-promo__body">
           <strong>과제 안내문이 있나요?</strong>
           <p className="muted small" style={{ margin: 0 }}>올리면 마감일과 계획이 자동으로 채워져요.</p>
-          <button type="button" className="upload-promo__btn" onClick={() => submit(true)} disabled={!valid || create.isPending}>안내문 올리기</button>
+          <button type="button" className="upload-promo__btn" onClick={comingSoon}>안내문 올리기</button>
         </div>
       </Card>
       <p className="muted small">방을 만들면 내 시간표를 팀원과 “바쁨 / 비어 있음”으로만 공유하고, 기여 기록 안내에 동의한 것으로 봐요.</p>
@@ -578,11 +579,12 @@ export function RoomHome({ roomId }: { roomId: string }) {
       )}
 
       {readiness.data && (
-        <Link to={`/rooms/${roomId}/readiness`} className="rh-ready">
+        // 제출 전 점검(A079~A080)은 백엔드에 없어서 화면을 옮기지 않고 안내만 보여줘요(모양은 시안 그대로).
+        <button type="button" className="rh-ready" onClick={comingSoon}>
           <Icon name="flag" size={16} />
           <span className="grow">제출 전 점검 · 평가 항목 {readiness.data.items.length}개 중 {ready}개 준비</span>
           <Icon name="chevron-right" size={18} strokeWidth={2.6} />
-        </Link>
+        </button>
       )}
     </Screen>
   );

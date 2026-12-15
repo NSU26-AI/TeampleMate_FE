@@ -1,10 +1,9 @@
 import { useId, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { Button, Card, Screen, Toggle } from '../components/ui';
+import { Button, Card, Screen, Toggle, comingSoon } from '../components/ui';
 import { errorMessage } from '../api/client';
 import { extras, useMe, useUpdateMe } from '../data/hooks';
 import { NICKNAME_ERROR, NICKNAME_MAX, checkNickname, countChars } from '../lib/nickname';
-import { enablePush } from '../lib/push';
 import { navigate } from '../router';
 import { OnbMark } from './Onboarding';
 
@@ -55,9 +54,8 @@ function ProfileForm({ kakaoNickname, initialSkills, initialNotify }: { kakaoNic
     if (!check.ok) return;
     setServerError(null);
     try {
-      let notificationEnabled = notifyEnabled;
-      if (notifyEnabled) notificationEnabled = await enablePush();
-      const saved = await save.mutateAsync({ nickname: nickname.trim(), skills, notificationEnabled });
+      // 웹 푸시(A086~A087)는 백엔드에 없어서 저장할 때 브라우저 알림 권한을 묻지 않아요(enablePush를 부르지 않음).
+      const saved = await save.mutateAsync({ nickname: nickname.trim(), skills, notificationEnabled: notifyEnabled });
       // 프로필을 한 번 저장했다는 표시(첫 로그인 안내가 다시 프로필로 보내지 않게). 사용자별로 구분해요.
       if (saved?.id) localStorage.setItem(`tm.profileDone.${saved.id}`, '1');
       navigate('/timetable/upload');
@@ -172,7 +170,8 @@ function ProfileForm({ kakaoNickname, initialSkills, initialNotify }: { kakaoNic
             <strong>알림 받기</strong>
             <span>에이전트 질문·투표를 푸시로 알려줘요</span>
           </div>
-          <Toggle checked={notifyEnabled} onChange={setNotifyEnabled} label="알림 받기" />
+          {/* 켜려고 하면 안내만 보여주고 켜지지 않아요. 이미 켜져 있던 값은 끌 수 있어요. */}
+          <Toggle checked={notifyEnabled} onChange={(v) => (v ? comingSoon() : setNotifyEnabled(false))} label="알림 받기" />
         </Card>
         <p className="pf-note">아이폰은 홈 화면에 추가한 뒤에 알림을 받을 수 있어요</p>
     </Screen>

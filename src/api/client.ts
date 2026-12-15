@@ -3,6 +3,7 @@
 // - refresh는 HttpOnly 쿠키, 쿠키로 하는 변경 요청은 X-CSRF-Token
 // - 성공 본문은 리소스 그대로(봉투 없음), 오류는 { code, message, requestId, fieldErrors }
 // - POST 생성/작업은 Idempotency-Key 필수, 202는 { jobId, status, pollAfterMs } 후 2초 폴링
+import { COMING_SOON_MESSAGE } from '../lib/messages';
 import type { Accepted, Csrf, Error as ApiErrorBody, Job, Token } from './types';
 
 export const API_BASE_URL: string = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
@@ -150,9 +151,12 @@ export async function downloadFile(path: string, fallbackName: string, retried =
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-/** 백엔드에 아직 없는 API. 서버에 보내지 않고 바로 이 오류를 내요(없는 주소는 서버가 500으로 답해서 원인을 알 수 없어요). */
-export function notInBackend<T>(what: string): Promise<T> {
-  return Promise.reject(new ApiError(501, { code: 'NOT_IN_BACKEND', message: `${what}은(는) 아직 백엔드에 없는 기능이에요.` }));
+/**
+ * 백엔드에 아직 없는 API. 서버에 보내지 않고 바로 이 오류를 내요(없는 주소는 서버가 500으로 답해서 원인을 알 수 없어요).
+ * 문구는 화면에 그대로 새어 나가도 어색하지 않게 공통 안내(COMING_SOON_MESSAGE)를 써요. what은 코드에서 어떤 API인지 알아보는 용도예요.
+ */
+export function notInBackend<T>(_what: string): Promise<T> {
+  return Promise.reject(new ApiError(501, { code: 'NOT_IN_BACKEND', message: COMING_SOON_MESSAGE }));
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
