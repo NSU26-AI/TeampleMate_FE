@@ -123,8 +123,8 @@ export const isMock = USE_MOCK;
 // ── 사용자 ───────────────────────────────────────────
 export const useMe = () => q(['me'], () => api.me().then((p) => ((profileNickname = p.nickname), p)), () => db.profile);
 /**
- * 1-2 프로필 저장(A007). 백엔드에 아직 없어서, 실제 서버에서는 이 기기 화면에만 반영하고 다음 단계로 넘어가요.
- * (방 닉네임은 방에 들어갈 때 따로 정하므로 흐름은 막히지 않아요.)
+ * 1-2 프로필 저장(A007, PATCH /users/me). 저장하면 내 정보 캐시도 바꾸고, 방에서 내가 누구인지 찾는 닉네임도 같이 갱신해요.
+ * (예전 서버처럼 이 기능이 없으면 이 기기 화면에만 반영하고 넘어가요.)
  */
 export const useUpdateMe = () => {
   const qc = useQueryClient();
@@ -139,7 +139,10 @@ export const useUpdateMe = () => {
       }),
     (b) => (Object.assign(db.profile, b), (db.firstLogin = false), db.profile),
     [],
-    (c, p) => c.setQueryData(['me'], p),
+    (c, p) => {
+      c.setQueryData(['me'], p);
+      if (live) profileNickname = p.nickname; // 방 안 '나' 판정(findMe)이 새 닉네임을 쓰게
+    },
   );
 };
 /** 백엔드에 아직 없는 목록은 오류 대신 빈 목록으로 보여줘요. */
@@ -178,8 +181,26 @@ export const useAddScheduleEvent = () =>
     db.scheduleEvents.push(e);
     return e;
   }, [['schedule-events']]);
-/** 시간표 사진 읽기 시작 → 작업 완료까지 기다려요 (A012 + A010) */
-export async function readTimetable(fileId: string, onProgress: (p: number) => void) {
+/**
+ * 시간표 사진 읽기 시작 → 작업 완료까지 기다려요 (A012 + A010).
+ *
+ * 같은 사진으로 이미 읽는 중이면 새로 요청하지 않고 그 작업을 같이 기다려요.
+ * 개발 모드(React StrictMode)에서는 화면 효과가 두 번 실행되어 읽기 요청이 2개 나가고,
+ * 동시에 AI를 부른 쪽이 실패(DEPENDENCY_UNAVAILABLE)하면 성공했는데도 "읽지 못했어요"가 잠깐 떴어요.
+ */
+const timetableReads = new Map<string, { promise: Promise<T.Job | null>; listeners: Set<(p: number) => void> }>();
+export function readTimetable(fileId: string, onProgress: (p: number) => void): Promise<T.Job | null> {
+  let run = timetableReads.get(fileId);
+  if (!run) {
+    const listeners = new Set<(p: number) => void>();
+    const promise = runTimetableRead(fileId, (p) => listeners.forEach((fn) => fn(p))).finally(() => timetableReads.delete(fileId));
+    run = { promise, listeners };
+    timetableReads.set(fileId, run);
+  }
+  run.listeners.add(onProgress);
+  return run.promise;
+}
+async function runTimetableRead(fileId: string, onProgress: (p: number) => void): Promise<T.Job | null> {
   if (live) {
     const acc = await api.startTimetableRead({ fileId });
     const job = await waitForJob(acc, (j) => onProgress(jobPercent(j)));
