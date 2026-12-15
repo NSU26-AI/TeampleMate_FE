@@ -32,6 +32,7 @@ import { NICKNAME_ERROR, checkNickname } from '../lib/nickname';
 import { dLabel, formatDayWithWeekday, formatFullDate, formatRange, formatShortDay, formatTime, fromDateInput, today } from '../lib/date';
 import { Link, navigate } from '../router';
 import { OnbMark, PENDING_INVITE_KEY } from './Onboarding';
+import { heatLevel } from '../lib/heat';
 
 const memberTone = (id: string): 'primary' | 'ai' | 'gray' => (id === 'm2' ? 'ai' : id === 'm3' ? 'gray' : 'primary');
 export const avatarTone = memberTone;
@@ -635,7 +636,7 @@ export function FreeHeat({ compact, total = 3, grid }: { compact?: boolean; tota
         <div key={h} className="heat__row" role="row">
           <span className="heat__hour" role="rowheader">{h}</span>
           {rows[i].map((n, j) => (
-            <span key={j} role="cell" className={`heat__cell heat__cell--${n >= total ? 'all' : n === 2 ? 'two' : n === 1 ? 'one' : 'none'}`} aria-label={`${n}명`}>
+            <span key={j} role="cell" className={`heat__cell heat__cell--${heatLevel(n, total)}`} aria-label={`${n}명`}>
               {!compact && n > 0 ? n : ''}
             </span>
           ))}

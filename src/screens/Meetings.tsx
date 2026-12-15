@@ -34,6 +34,8 @@ import {
 import { addDays, formatDayWithWeekday, formatMonthDay, formatMonthDayPlain, formatShortDay, formatTime, fromDateInput, meetingWeekStart } from '../lib/date';
 import { today, toDateInput } from '../lib/date';
 import { navigate } from '../router';
+import { heatLegend } from '../lib/heat';
+import { agendaErrorMessage, slotTitle, voteButtonText, voteProgress } from '../lib/meetingLabels';
 import { FreeHeat, avatarTone, type FreeGrid } from './Rooms';
 
 const nameOf = (members: T.Member[] | undefined, id: string | null) => members?.find((m) => m.id === id)?.nickname ?? '';
@@ -96,6 +98,8 @@ export function MeetingFind({ roomId }: { roomId: string }) {
       setBusy(false);
     }
   };
+  const heatTotal = USE_MOCK ? 3 : memberIds.length || 3;
+  const legend = heatLegend(heatTotal);
   return (
     <Screen title="회의 시간 찾기" back={`/rooms/${roomId}`} footer={<Button icon="sparkle" onClick={find} disabled={busy}>후보 시간 찾기</Button>}>
       {/* 시안 4-1: 지난주 ‹ · 날짜(가운데) · › 다음 주 */}
@@ -105,11 +109,12 @@ export function MeetingFind({ roomId }: { roomId: string }) {
         <button type="button" className="icon-btn" aria-label="다음 주" onClick={() => setWeek((w) => w + 1)}><Icon name="chevron-right" size={18} /></button>
       </div>
       <Card>
-        {busySlots.isError ? <ErrorBox message={errorMessage(busySlots.error)} onRetry={() => busySlots.refetch()} /> : <FreeHeat grid={liveGrid} total={USE_MOCK ? 3 : memberIds.length || 3} />}
+        {busySlots.isError ? <ErrorBox message={errorMessage(busySlots.error)} onRetry={() => busySlots.refetch()} /> : <FreeHeat grid={liveGrid} total={heatTotal} />}
+        {/* 범례도 표와 같은 기준(heatLevel)을 써요. 3명 팀은 시안 그대로, 더 큰 팀은 "2~3명"처럼 범위로 써요. */}
         <div className="heat-legend">
-          <span><i className="heat__cell heat__cell--all" />{USE_MOCK ? 3 : memberIds.length || 3}명 모두</span>
-          <span><i className="heat__cell heat__cell--two" />2명</span>
-          <span><i className="heat__cell heat__cell--one" />1명</span>
+          <span><i className="heat__cell heat__cell--all" />{legend.all}</span>
+          <span><i className="heat__cell heat__cell--two" />{legend.two}</span>
+          {legend.one && <span><i className="heat__cell heat__cell--one" />{legend.one}</span>}
         </div>
       </Card>
       <Field label="회의 길이">
@@ -137,8 +142,11 @@ export function MeetingVote({ roomId, meetingId }: { roomId: string; meetingId: 
   if (!vote.data) return <Screen title="회의 시간 투표" back={`/rooms/${roomId}`}><Loading /></Screen>;
   const v = vote.data;
   const selected = pick ?? v.myOptionId ?? v.options[0]?.id;
-  const voted = (members.data ?? []).filter((m) => extras.meetingVoters(v.options.map((o) => o.id).join()).length >= 0 && v.options.some((o) => extras.meetingVoters(o.id).includes(m.id)));
-  const total = members.data?.length ?? 3;
+  // "N / M명 투표". 시연 모드는 시연용 투표자 목록으로 세요.
+  // 실제 서버는 투표자 목록 없이 선택지별 득표수만 주므로, 득표수 합(1인 1표)을 N, 활성 팀원 수를 M으로 써요.
+  const mockVoted = (members.data ?? []).filter((m) => v.options.some((o) => extras.meetingVoters(o.id).includes(m.id)));
+  const activeCount = (members.data ?? []).filter((m) => m.status === 'ACTIVE').length;
+  const progress = isMock ? { voted: mockVoted.length, total: members.data?.length ?? 3 } : voteProgress(v.options, activeCount);
   const label = (c: T.Candidate | undefined) => {
     if (!c) return '';
     if (c.relaxation === 'SHORTEN') return `${Math.round((Date.parse(c.endsAt) - Date.parse(c.startsAt)) / 60000)}분으로 단축`;
@@ -168,7 +176,7 @@ export function MeetingVote({ roomId, meetingId }: { roomId: string; meetingId: 
   return (
     <Screen title="회의 시간 투표" back={`/rooms/${roomId}/meetings/new`} footer={
       closed ? <Button onClick={() => navigate(`/rooms/${roomId}/meetings/${meetingId}/confirmed`)}>결과 보기</Button>
-      : <Button onClick={submit} disabled={!selected || cast.isPending || resolve.isPending}>{needsPick ? '이 시간으로 정하기' : opt ? `${opt.label.split(' · ')[0].split(' ')[0]} ${opt.label.split(' · ')[1]?.split(' ')[0] ?? ''}에 투표하기` : '투표하기'}</Button>
+      : <Button onClick={submit} disabled={!selected || cast.isPending || resolve.isPending}>{needsPick ? '이 시간으로 정하기' : voteButtonText(opt?.label)}</Button>
     }>
       {needsPick && <Notice title="표가 같아서 방장이 골라야 해요">한 곳을 골라 정해 주세요.</Notice>}
       {closed && <Notice title="투표가 끝났어요">결과 보기에서 정해진 시간을 확인할 수 있어요.</Notice>}
@@ -178,7 +186,7 @@ export function MeetingVote({ roomId, meetingId }: { roomId: string; meetingId: 
       </div>
       <div className="row row--between small">
         <span className="muted">투표 마감 {formatDayWithWeekday(v.closesAt)} {formatTime(v.closesAt)}</span>
-        <strong className="num">{voted.length} / {total}명 투표</strong>
+        <strong className="num">{progress.voted} / {progress.total}명 투표</strong>
       </div>
       <ul className="vote-list" role="radiogroup" aria-label="회의 후보">
         {v.options.map((o) => {
@@ -189,7 +197,7 @@ export function MeetingVote({ roomId, meetingId }: { roomId: string; meetingId: 
             <li key={o.id}>
               <button type="button" role="radio" aria-checked={on} className={`card option${on ? ' option--on' : ''}`} onClick={() => setPick(o.id)}>
                 <span className="grow stack vote-main">
-                  <strong>{o.label}</strong>
+                  <strong>{slotTitle(o.label)}</strong>
                   {/* 조건을 푼 방식별 색(시안): 합류=주황, 단축=파랑, 모두 참석=초록. 칩은 글자 폭만큼만 */}
                   {c && <span className={`vote-tone vote-tone--${c.relaxation}`}><Chip tone={c.relaxation === 'NONE' ? 'ok' : 'warn'}>{label(c)}</Chip></span>}
                 </span>
@@ -223,15 +231,26 @@ export function MeetingConfirmed({ roomId, meetingId }: { roomId: string; meetin
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState('');
   const [calError, setCalError] = useState<string | null>(null);
+  const [agendaError, setAgendaError] = useState<string | null>(null);
   if (!meeting.data) return <Screen title="" back={`/rooms/${roomId}`}><Loading /></Screen>;
   const m = meeting.data;
   const late = cands.data?.find((c) => c.startsAt === m.startsAt && c.relaxation === 'LATE_JOIN');
+  // 안건 수정(A044)은 방장만 할 수 있어요(아니면 403). 그래서 방장에게만 "+ 안건 추가"를 보여줘요.
+  // 서버는 안건을 통째로 지우고 보낸 목록으로 다시 저장하며, 저장한 안건의 출처는 모두 '직접 추가'(MANUAL)가 돼요.
+  // 확정 때 붙은 보류 결정·막힌 업무 같은 자동 출처는 방장이 안건을 추가하면 바뀔 수 있어요(서버 동작).
   const addItem = async () => {
     const t = text.trim();
     if (!t) return setAdding(false);
-    await update.mutateAsync({ version: m.version, items: [...m.agendaItems.map(({ id, text }) => ({ id, text })), { text: t }] });
-    setText('');
-    setAdding(false);
+    setAgendaError(null);
+    try {
+      await update.mutateAsync({ version: m.version, items: [...m.agendaItems.map(({ id, text }) => ({ id, text })), { text: t }] });
+      setText('');
+      setAdding(false);
+    } catch (e) {
+      // 403(방장 아님)·VERSION_CONFLICT 등을 알리고, 버전이 어긋났을 수 있으니 최신 회의를 다시 불러와요.
+      setAgendaError(agendaErrorMessage(e));
+      void meeting.refetch();
+    }
   };
   // 투표가 끝나면 서버는 채택된 시간(startsAt)만 기록하고 회의는 VOTING으로 둬요. 방장이 확정(A042)해야 SCHEDULED가 돼요.
   const iAmOwner = (members.data ?? []).some((x) => x.id === myMemberId(roomId) && x.role === 'OWNER');
@@ -275,7 +294,7 @@ export function MeetingConfirmed({ roomId, meetingId }: { roomId: string; meetin
         <span className="done-hero__icon"><Icon name="check" size={28} /></span>
         {/* 투표 마감 전에는 서버가 시간을 아직 정하지 않았어요(startsAt 없음, status VOTING). 확정됐다고 말하면 오해라서 구분해요. */}
         <h1>{needsConfirm ? '투표 결과가 나왔어요' : m.startsAt ? '회의가 확정됐어요' : '투표를 마쳤어요'}</h1>
-        <p className="muted">{needsConfirm ? (iAmOwner ? '아래 시간으로 확정하면 팀원에게 알려요' : '방장이 확정하면 알려 드려요') : m.startsAt ? '방의 에이전트 대화창에 공유했어요' : '마감되면 가장 많은 표를 받은 시간으로 확정돼요'}</p>
+        <p className="muted">{needsConfirm ? (iAmOwner ? '아래 시간으로 확정하면 팀원에게 알려요' : '방장이 확정하면 알려 드려요') : m.startsAt ? '아래 일정으로 모여요' : '마감되면 가장 많은 표를 받은 시간으로 확정돼요'}</p>
       </div>
       {calError && <Notice title="캘린더 파일을 받지 못했어요">{calError}</Notice>}
       {/* 시안 4-3: 흰 카드 안에 날짜(굵게) · 장소(입력칸) · 팀원 줄 */}
@@ -314,7 +333,8 @@ export function MeetingConfirmed({ roomId, meetingId }: { roomId: string; meetin
             </li>
           ))}
         </ol>
-        {adding ? (
+        {agendaError && <Notice title="안건을 저장하지 못했어요">{agendaError}</Notice>}
+        {!iAmOwner ? null : adding ? (
           <div className="row">
             <input className="field" autoFocus value={text} placeholder="안건을 적어 주세요" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addItem()} />
             <Button small onClick={addItem} disabled={update.isPending}>추가</Button>
