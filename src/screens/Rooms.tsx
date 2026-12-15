@@ -1,0 +1,544 @@
+// 3-1 홈, 3-2 방 만들기, 3-3 팀원 초대, 3-4 초대 링크로 입장, 3-5 방 홈, 3-6 과제 안내문 업로드
+import { useEffect, useRef, useState } from 'react';
+import { Icon } from '../components/Icon';
+import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, QrCode, Ring, Screen, SectionLabel, Toggle } from '../components/ui';
+import { api } from '../api/endpoints';
+import { USE_MOCK, errorMessage } from '../api/client';
+import type * as T from '../api/types';
+import {
+  extras,
+  importAssignment,
+  myMemberId,
+  useCreateRoom,
+  useInvite,
+  useInvitePreview,
+  useJoinRoom,
+  useMe,
+  useMeetings,
+  useMembers,
+  useMessages,
+  usePlan,
+  useReadiness,
+  useRoom,
+  useRooms,
+  useTasks,
+  useTimetable,
+  useScheduleEvents,
+} from '../data/hooks';
+import { NICKNAME_ERROR, checkNickname } from '../lib/nickname';
+import { dLabel, formatDayWithWeekday, formatFullDate, formatRange, formatShortDay, formatTime, fromDateInput, today } from '../lib/date';
+import { Link, navigate } from '../router';
+import { PENDING_INVITE_KEY } from './Onboarding';
+
+const memberTone = (id: string): 'primary' | 'ai' | 'gray' => (id === 'm2' ? 'ai' : id === 'm3' ? 'gray' : 'primary');
+export const avatarTone = memberTone;
+
+// ── 3-1 ───────────────────────────────────────────────
+export function Home() {
+  const me = useMe();
+  const rooms = useRooms();
+  const firstRoom = rooms.data?.[0];
+  const tasks = useTasks(firstRoom?.id ?? 'r1');
+  const myToday = (tasks.data ?? []).filter((t) => t.assigneeMemberId === myMemberId());
+  const doneCount = myToday.filter((t) => t.status === 'DONE').length;
+  const todayTotal = Math.min(3, myToday.length);
+  const todayDone = Math.min(doneCount, todayTotal);
+  const pct = todayTotal ? Math.round((todayDone / todayTotal) * 100) : 0;
+  const name = me.data?.nickname ?? '';
+  return (
+    <Screen bare>
+      <div className="home-head">
+        <Avatar name={name || '나'} size={44} />
+        <div className="grow">
+          <span className="muted small">안녕하세요!</span>
+          <strong className="home-head__name">{extras.fullName(myMemberId(), name.replace(/[^\p{L}\p{N} ]/gu, ''))}</strong>
+        </div>
+        <button type="button" className="icon-btn" aria-label="프로필 설정" onClick={() => navigate('/profile')}>
+          <Icon name="user" size={20} />
+        </button>
+      </div>
+
+      <Card className="card--hero">
+        <div className="row">
+          <div className="grow stack" style={{ gap: 10 }}>
+            <strong className="hero__text">
+              오늘 할 일 {todayTotal}개 중 {todayDone}개를 끝냈어요!
+            </strong>
+            <button type="button" className="btn btn--small btn--on-hero" onClick={() => firstRoom && navigate(`/rooms/${firstRoom.id}/tasks`)}>
+              할 일 보기
+            </button>
+          </div>
+          <Ring value={pct} size={72} stroke={8} />
+        </div>
+      </Card>
+
+      <SectionLabel aside={<Chip tone="gray">{upcomingMeetings(rooms.data ?? []).length}</Chip>}>다가오는 회의</SectionLabel>
+      <div className="h-scroll">
+        {upcomingMeetings(rooms.data ?? []).map((m) => (
+          <Link key={m.room.id} to={`/rooms/${m.room.id}/meetings/${m.meetingId}/confirmed`} className="card meeting-mini">
+            <strong className="ellipsis">{m.room.name}</strong>
+            <span className="small">{m.when}</span>
+            <span className="muted small">{m.where}</span>
+            <Chip tone="ai">{m.badge}</Chip>
+          </Link>
+        ))}
+      </div>
+
+      <SectionLabel aside={<Chip tone="gray">{rooms.data?.length ?? 0}</Chip>}>내 팀플 방</SectionLabel>
+      {rooms.isError && <ErrorBox message={errorMessage(rooms.error)} onRetry={() => rooms.refetch()} />}
+      {!rooms.data && !rooms.isError && <Loading />}
+      <ul className="list">
+        {rooms.data?.map((r) => {
+          const meta = extras.roomMeta(r.id);
+          return (
+            <li key={r.id}>
+              <Link to={`/rooms/${r.id}`} className="card room-row">
+                <Avatar name={r.name} size={40} />
+                <span className="grow stack" style={{ gap: 2, minWidth: 0 }}>
+                  <strong className="ellipsis">{r.name}</strong>
+                  <span className="muted small">
+                    {meta ? `${meta.memberCount}명 · 할 일 ${meta.taskCount}개 · ` : ''}마감 {dLabel(r.deadlineAt)}
+                  </span>
+                  <Progress value={r.progressPercent} height={4} label={`${r.name} 진행률`} />
+                </span>
+                <span className="num strong">{r.progressPercent}%</span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      <Button variant="secondary" icon="plus" onClick={() => navigate('/rooms/new')}>방 만들기</Button>
+    </Screen>
+  );
+}
+function upcomingMeetings(rooms: T.Room[]) {
+  // 다가오는 회의 카드: API로는 방마다 회의 목록(A038)을 따로 불러야 해서, 시연용 데이터에서는 시안 값을 써요.
+  if (!USE_MOCK) return rooms.filter((r) => r.nextMeetingId).map((r) => ({ room: r, meetingId: r.nextMeetingId!, when: '', where: '', badge: '회의 예정' }));
+  return [
+    { room: rooms[0], meetingId: 'm1', when: '11/25 (수) 15:00', where: '3공학관 라운지', badge: 'D-3 · 안건 3개' },
+    { room: rooms[1], meetingId: 'm1', when: '11/27 (금) 21:00', where: '온라인', badge: 'D-5 · 안건 1개' },
+  ].filter((m) => m.room);
+}
+
+// ── 3-2 ───────────────────────────────────────────────
+export function RoomNew() {
+  const create = useCreateRoom();
+  const me = useMe();
+  const [name, setName] = useState('AI 경진대회 팀');
+  const [deadline, setDeadline] = useState('2026-12-17');
+  const [error, setError] = useState<string | null>(null);
+  const valid = name.trim().length > 0 && name.trim().length <= 30 && deadline >= today();
+  const submit = async (thenUpload: boolean) => {
+    setError(null);
+    try {
+      const nick = me.data?.nickname ?? '';
+      const room = await create.mutateAsync({
+        name: name.trim(),
+        deadlineAt: fromDateInput(deadline),
+        timezone: 'Asia/Seoul',
+        nickname: checkNickname(nick).ok ? nick : nick.slice(0, 10),
+        shareSchedule: true,
+        acceptContributionNotice: true,
+      });
+      navigate(thenUpload ? `/rooms/${room.id}/assignment/upload` : `/rooms/${room.id}/invite`);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+  return (
+    <Screen title="방 만들기" back="/" footer={<Button onClick={() => submit(false)} disabled={!valid || create.isPending}>방 만들고 초대하기</Button>}>
+      <Field label="방 이름">
+        <input className="field" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} />
+      </Field>
+      <Field label="최종 마감일" hint={deadline ? formatFullDate(deadline) : undefined} error={deadline && deadline < today() ? '오늘 이후 날짜를 골라주세요' : undefined}>
+        <input type="date" className="field" value={deadline} min={today()} onChange={(e) => setDeadline(e.target.value)} />
+      </Field>
+      <Card className="card--tint">
+        <div className="row">
+          <span className="icon-circle"><Icon name="doc" size={18} /></span>
+          <div className="grow">
+            <strong>과제 안내문이 있나요?</strong>
+            <p className="muted small" style={{ margin: 0 }}>올리면 마감일과 계획이 자동으로 채워져요.</p>
+          </div>
+        </div>
+        <Button variant="secondary" small icon="upload" onClick={() => submit(true)} disabled={!valid || create.isPending}>안내문 올리기</Button>
+      </Card>
+      <p className="muted small">방을 만들면 내 시간표를 팀원과 “바쁨 / 비어 있음”으로만 공유하고, 기여 기록 안내에 동의한 것으로 봐요.</p>
+      {error && <Notice title="방을 만들지 못했어요">{error}</Notice>}
+    </Screen>
+  );
+}
+
+// ── 3-3 ───────────────────────────────────────────────
+const MAX_MEMBERS = 6;
+export function RoomInvite({ roomId }: { roomId: string }) {
+  const room = useRoom(roomId);
+  const members = useMembers(roomId);
+  const invite = useInvite(roomId);
+  const [copied, setCopied] = useState(false);
+  const url = invite.data?.url ?? '';
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1800);
+    } catch {
+      setCopied(false);
+    }
+  };
+  const share = async () => {
+    if (navigator.share) {
+      try {
+        await navigator.share({ title: `${room.data?.name ?? '팀플'} 초대`, text: '팀플메이트 방에 들어와 주세요', url });
+      } catch {
+        /* 공유 창을 닫은 경우 */
+      }
+    } else copy();
+  };
+  const list = members.data ?? [];
+  return (
+    <Screen title="팀원 초대" back={`/rooms/${roomId}`} footer={<Button icon="share" onClick={share} disabled={!url}>링크 공유하기</Button>}>
+      <Card className="center stack" >
+        <div className="row" style={{ justifyContent: 'center' }}>
+          <Avatar name={room.data?.name ?? 'A'} size={40} />
+          <strong>{room.data?.name}</strong>
+        </div>
+        {invite.isError && <ErrorBox message={errorMessage(invite.error)} onRetry={() => invite.refetch()} />}
+        <div className="invite-qr">
+          <QrCode value={url} label={`${room.data?.name ?? '팀플'} 초대 QR 코드`} />
+        </div>
+        <div className="invite-link">
+          <span className="ellipsis">{url.replace(/^https?:\/\//, '') || '링크를 만드는 중이에요'}</span>
+          <Button variant="secondary" small icon="copy" onClick={copy} disabled={!url}>{copied ? '복사됨' : '복사'}</Button>
+        </div>
+        {invite.data && <span className="muted small">{formatDayWithWeekday(invite.data.expiresAt)} {formatTime(invite.data.expiresAt)} 만료 · 최대 {MAX_MEMBERS}명</span>}
+      </Card>
+      <SectionLabel aside={<span className="muted small num">{list.length} / {MAX_MEMBERS}</span>}>참여한 팀원</SectionLabel>
+      <Card>
+        <ul className="list list--divided">
+          {list.map((m) => {
+            const shared = extras.scheduleShared(m.id);
+            return (
+              <li key={m.id} className="row">
+                <Avatar name={m.nickname} size={36} tone={memberTone(m.id)} />
+                <span className="grow stack" style={{ gap: 0 }}>
+                  <strong>{extras.fullName(m.id, m.nickname)}{m.role === 'OWNER' ? ' (방장)' : ''}</strong>
+                  <span className="muted small">{m.skills.join(' · ') || '할 줄 아는 것 없음'}</span>
+                </span>
+                {shared !== undefined && <Chip tone={shared ? 'ok' : 'warn'}>{shared ? '시간표 공유' : '시간표 대기'}</Chip>}
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+    </Screen>
+  );
+}
+
+// ── 3-4 ───────────────────────────────────────────────
+// PRD F-04: 시간표 공유 동의 후 입장, 시간표가 없으면 등록 화면으로 안내.
+// PRD 1-2 기준: 닉네임이 같은 방 안에서 겹치면 입장할 때 바꾸도록 안내(A029 409 NICKNAME_TAKEN).
+export function InviteJoin({ token }: { token: string }) {
+  const preview = useInvitePreview(token);
+  const me = useMe();
+  const tt = useTimetable();
+  const others = useScheduleEvents();
+  const join = useJoinRoom();
+  const [share, setShare] = useState(true);
+  const [agree, setAgree] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [nickname, setNickname] = useState<string | null>(null);
+  const [nicknameTaken, setNicknameTaken] = useState(false);
+  const [needTimetable, setNeedTimetable] = useState(false);
+  useEffect(() => {
+    if (me.isError) {
+      sessionStorage.setItem(PENDING_INVITE_KEY, token);
+      navigate('/login', { replace: true });
+    }
+  }, [me.isError, token]);
+  if (preview.isError) return <Screen title="초대 링크" back="/"><Notice title="이 초대 링크는 쓸 수 없어요">{errorMessage(preview.error)}</Notice></Screen>;
+  if (!preview.data || (!tt.data && !tt.isError)) return <Screen bare><Loading /></Screen>;
+  const p = preview.data;
+  const hasTimetable = !needTimetable && tt.data?.state === 'CONFIRMED';
+  const classes = tt.data?.events.filter((e) => e.kind === 'CLASS').length ?? 0;
+  const works = others.data?.filter((e) => e.kind === 'WORK').length ?? 0;
+  const name = nickname ?? (me.data?.nickname ?? '').slice(0, 10);
+  const nickCheck = checkNickname(name);
+  const goRegister = () => {
+    sessionStorage.setItem(PENDING_INVITE_KEY, token);
+    navigate('/timetable/upload');
+  };
+  const submit = async () => {
+    setError(null);
+    try {
+      const room = await join.mutateAsync({ token, nickname: name.trim(), shareSchedule: true, acceptContributionNotice: true });
+      sessionStorage.removeItem(PENDING_INVITE_KEY);
+      navigate(`/rooms/${room.id}`, { replace: true });
+    } catch (e) {
+      const code = (e as { code?: string }).code;
+      if (code === 'NICKNAME_TAKEN') {
+        setNicknameTaken(true);
+        setNickname(name);
+        return;
+      }
+      if (code === 'TIMETABLE_REQUIRED') {
+        setNeedTimetable(true);
+        return;
+      }
+      setError(errorMessage(e));
+    }
+  };
+  const footer = hasTimetable ? (
+    <Button onClick={submit} disabled={!share || !agree || !nickCheck.ok || join.isPending}>참여하기</Button>
+  ) : (
+    <Button icon="calendar" onClick={goRegister}>시간표 등록하기</Button>
+  );
+  return (
+    <Screen bare footer={footer}>
+      <div className="invite-hero">
+        <Avatar name={p.roomName} size={64} />
+        <span className="muted">안민영님이 초대했어요</span>
+        <h1 className="invite-hero__title">{p.roomName}</h1>
+        <span className="muted small">{USE_MOCK ? 'AI Agent 경진대회 출품 팀 ' : ''}{USE_MOCK ? '11/22' : ''} – {formatShortDay(p.deadlineAt)} · 마감 {dLabel(p.deadlineAt)}</span>
+        {USE_MOCK && (
+          <div className="row" style={{ justifyContent: 'center' }}>
+            <span className="avatars"><Avatar name="민" size={26} /><Avatar name="지" size={26} tone="ai" /></span>
+            <span className="muted small">2명 참여 중</span>
+          </div>
+        )}
+      </div>
+      {hasTimetable ? (
+        <Card>
+          <div className="row">
+            <span className="icon-circle"><Icon name="calendar" size={18} /></span>
+            <div className="grow">
+              <strong>내 시간표 공유</strong>
+              <p className="muted small" style={{ margin: 0 }}>2026년 2학기 · 수업 {classes}개 · 알바 {works}개</p>
+            </div>
+            <Toggle checked={share} onChange={setShare} label="내 시간표 공유" />
+          </div>
+          <p className="small muted" style={{ marginBottom: 0 }}>팀원에게는 과목명 없이 “바쁨 / 비어 있음”만 보여요.{!share && ' 회의 시간을 찾으려면 공유가 필요해요.'}</p>
+        </Card>
+      ) : (
+        <Notice tone="info" icon="calendar" title="먼저 시간표를 등록해 주세요">
+          회의 시간을 찾으려면 시간표가 필요해요. 등록을 마치면 이 초대 화면으로 다시 돌아와요.
+        </Notice>
+      )}
+      {nicknameTaken && (
+        <Card className="stack">
+          <Notice title="이 방에 같은 닉네임이 있어요">팀원이 헷갈리지 않게 다른 이름으로 바꿔 주세요.</Notice>
+          <Field label="이 방에서 쓸 닉네임" hint="2~10자" error={nickCheck.ok ? undefined : NICKNAME_ERROR[nickCheck.reason]}>
+            <input className="field" value={name} maxLength={20} onChange={(e) => setNickname(e.target.value)} />
+          </Field>
+        </Card>
+      )}
+      <label className="card card--flat check-row">
+        <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
+        <span className="small">{p.contributionNotice}</span>
+      </label>
+      <p className="muted small">홈 화면에 추가하면 알림을 받을 수 있어요. 아이폰은 iOS 16.4 이상에서 돼요.</p>
+      {error && <Notice title="참여하지 못했어요">{error}</Notice>}
+    </Screen>
+  );
+}
+
+// ── 3-5 ───────────────────────────────────────────────
+const PHASES = ['계획', '일정', '회의', '정리', '진행', '점검', '마무리'];
+const PHASE_KEYS = ['PLAN', 'SCHEDULE', 'MEETING', 'MINUTES', 'PROGRESS', 'CHECK', 'WRAPUP'];
+export function RoomHome({ roomId }: { roomId: string }) {
+  const room = useRoom(roomId);
+  const meetings = useMeetings(roomId);
+  const tasks = useTasks(roomId);
+  const plan = usePlan(roomId);
+  const readiness = useReadiness(roomId);
+  const messages = useMessages(roomId);
+  if (room.isError) return <Screen title="방" back="/"><ErrorBox message={errorMessage(room.error)} onRetry={() => room.refetch()} /></Screen>;
+  if (!room.data) return <Screen title="" back="/"><Loading /></Screen>;
+  const r = room.data;
+  const phaseIdx = Math.max(0, PHASE_KEYS.indexOf(r.phase));
+  const next = meetings.data?.find((m) => m.id === r.nextMeetingId) ?? meetings.data?.[0];
+  const list = tasks.data ?? [];
+  const counts = { all: list.length, done: list.filter((t) => t.status === 'DONE').length, doing: list.filter((t) => t.status === 'IN_PROGRESS' && !t.overdue).length, late: list.filter((t) => t.overdue && t.status !== 'DONE').length };
+  const nextMs = plan.data?.milestones.find((m) => m.id === r.nextMilestoneId);
+  const ready = readiness.data?.items.filter((i) => i.status === 'READY').length ?? 0;
+  const alert = [...(messages.data ?? [])].reverse().find((m) => m.kind === 'REASSIGN_VOTE');
+  return (
+    <Screen
+      title={r.name}
+      back="/"
+      right={<button type="button" className="icon-btn" aria-label="팀원 초대" onClick={() => navigate(`/rooms/${roomId}/invite`)}><Icon name="users" size={20} /></button>}
+      nav={{ roomId, active: 'home' }}
+    >
+      <p className="muted small" style={{ marginTop: -8 }}>마감 {formatShortDay(r.deadlineAt)} · {dLabel(r.deadlineAt)}</p>
+      <ol className="phase" aria-label="진행 단계">
+        {PHASES.map((p, i) => (
+          <li key={p} className={`phase__item${i < phaseIdx ? ' phase__item--done' : i === phaseIdx ? ' phase__item--now' : ''}`} aria-current={i === phaseIdx ? 'step' : undefined}>
+            <span className="phase__dot" />
+            <span>{p}</span>
+          </li>
+        ))}
+      </ol>
+
+      {alert && (
+        <button type="button" className="agent-alert" onClick={() => navigate(`/rooms/${roomId}/agent`)}>
+          <Avatar name="AI" size={28} tone="ai" />
+          <span className="grow">API 명세서가 하루 밀렸어요. 재배분 투표에 참여해주세요.</span>
+          <Icon name="chevron-right" size={18} />
+        </button>
+      )}
+
+      {next?.startsAt && (
+        <Card className="card--hero" title={<span className="hero__label">다음 회의 · {dLabel(next.startsAt)}</span>} aside={<Chip tone="outline">안건 {next.agendaItems.length}개</Chip>}>
+          <Link to={`/rooms/${roomId}/meetings/${next.id}/start`} className="hero__body">
+            <strong className="hero__text">{formatRange(next.startsAt, next.endsAt ?? next.startsAt)}</strong>
+            <span className="row small"><Icon name="pin" size={14} />{next.location ?? '장소 미정'}</span>
+          </Link>
+        </Card>
+      )}
+      {!next && (
+        <Card title="다음 회의" desc="팀원이 모두 비는 시간을 찾아 드려요">
+          <Button variant="secondary" small icon="calendar" onClick={() => navigate(`/rooms/${roomId}/meetings/new`)}>회의 시간 찾기</Button>
+        </Card>
+      )}
+
+      {nextMs && (
+        <Card className="card--flat">
+          <div className="row">
+            <span className="icon-circle"><Icon name="flag" size={16} /></span>
+            <div className="grow">
+              <strong>다음 마일스톤 · {nextMs.title} 준비</strong>
+              <p className="muted small" style={{ margin: 0 }}>과제 계획에서 가져왔어요</p>
+            </div>
+            <Chip tone="warn">{dLabel(nextMs.dueOn)}</Chip>
+          </div>
+        </Card>
+      )}
+
+      <Card title="진행 상황" aside={<Link to={`/rooms/${roomId}/tasks`} className="link-btn">할 일 보드 ›</Link>}>
+        <div className="stats">
+          <div><strong className="num">{counts.all}</strong><span>전체</span></div>
+          <div><strong className="num" style={{ color: 'var(--c-ok)' }}>{counts.done}</strong><span>완료</span></div>
+          <div><strong className="num" style={{ color: 'var(--c-primary)' }}>{counts.doing}</strong><span>진행 중</span></div>
+          <div><strong className="num" style={{ color: 'var(--c-danger)' }}>{counts.late}</strong><span>지연</span></div>
+        </div>
+      </Card>
+
+      {readiness.data && (
+        <Link to={`/rooms/${roomId}/readiness`} className="card card--flat row">
+          <span className="icon-circle"><Icon name="shield" size={16} /></span>
+          <span className="grow">
+            <strong>제출 전 점검 · 평가 항목 {readiness.data.items.length}개 중 {ready}개 준비</strong>
+          </span>
+          <Icon name="chevron-right" size={18} />
+        </Link>
+      )}
+
+      <Card title="이번 주 공통 빈 시간" aside={<Link to={`/rooms/${roomId}/meetings/new`} className="link-btn">자세히</Link>}>
+        <FreeHeat compact />
+      </Card>
+    </Screen>
+  );
+}
+
+/** 요일×시간 겹침 표. 진할수록 비는 사람이 많아요. */
+export type FreeGrid = { hours: number[]; counts: number[][] };
+export function FreeHeat({ compact, total = 3, grid }: { compact?: boolean; total?: number; grid?: FreeGrid }) {
+  const g = grid ?? extras.freeGrid();
+  const hours = compact ? g.hours.filter((_, i) => i % 2 === 0) : g.hours;
+  const rows = compact ? g.counts.filter((_, i) => i % 2 === 0) : g.counts;
+  return (
+    <div className={`heat${compact ? ' heat--compact' : ''}`} role="table" aria-label="요일별 시간대에 비는 사람 수">
+      <div className="heat__row heat__row--head" role="row">
+        <span role="columnheader" />
+        {['월', '화', '수', '목', '금'].map((d) => <span key={d} role="columnheader">{d}</span>)}
+      </div>
+      {hours.map((h, i) => (
+        <div key={h} className="heat__row" role="row">
+          <span className="heat__hour" role="rowheader">{h}</span>
+          {rows[i].map((n, j) => (
+            <span key={j} role="cell" className={`heat__cell heat__cell--${n >= total ? 'all' : n === 2 ? 'two' : n === 1 ? 'one' : 'none'}`} aria-label={`${n}명`}>
+              {!compact && n > 0 ? n : ''}
+            </span>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── 3-6 ───────────────────────────────────────────────
+type Picked = { file: File | null; name: string; size: string; kind: 'ASSIGNMENT' | 'RUBRIC' };
+export function AssignmentUpload({ roomId }: { roomId: string }) {
+  const [files, setFiles] = useState<Picked[]>(
+    USE_MOCK
+      ? [
+          { file: null, name: '과제안내문_AI Agent.pdf', size: '1.2MB', kind: 'ASSIGNMENT' },
+          { file: null, name: '평가기준표.png', size: '640KB', kind: 'RUBRIC' },
+        ]
+      : [],
+  );
+  const [text, setText] = useState('');
+  const [pasteMode, setPasteMode] = useState(false);
+  const [pct, setPct] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const ref = useRef<HTMLInputElement>(null);
+  const hasMain = files.some((f) => f.kind === 'ASSIGNMENT') || text.trim().length > 20;
+  const pick = (list: FileList | null) => {
+    if (!list) return;
+    const next = [...files];
+    for (const f of Array.from(list)) {
+      if (/\.hwp$/i.test(f.name)) {
+        setError('HWP 파일은 PDF로 저장해서 올려 주세요.');
+        continue;
+      }
+      next.push({ file: f, name: f.name, size: f.size > 1024 * 1024 ? `${(f.size / 1024 / 1024).toFixed(1)}MB` : `${Math.round(f.size / 1024)}KB`, kind: next.some((x) => x.kind === 'ASSIGNMENT') ? 'RUBRIC' : 'ASSIGNMENT' });
+    }
+    setFiles(next);
+  };
+  const start = async () => {
+    setError(null);
+    setPct(0);
+    try {
+      const ids: string[] = [];
+      if (!USE_MOCK) for (const f of files) if (f.file) ids.push((await api.uploadFile(f.file, f.kind, roomId)).id);
+      await importAssignment(roomId, { sourceFileIds: ids.length ? ids : undefined, sourceText: text.trim() || undefined }, setPct);
+      navigate(`/rooms/${roomId}/plan`);
+    } catch (e) {
+      setPct(null);
+      setError(errorMessage(e));
+    }
+  };
+  return (
+    <Screen title="과제 안내문 올리기" back={`/rooms/${roomId}`} footer={<Button onClick={start} disabled={!hasMain || pct !== null}>{pct !== null ? `안내문 읽는 중 ${pct}%` : '안내문 읽기'}</Button>}>
+      <p className="lead">안내문을 올리면 AI가 마감일, 제출물, 평가 항목을 읽어 계획 초안을 만들어요.</p>
+      <div className="btn-row">
+        <Button variant="secondary" icon="upload" onClick={() => ref.current?.click()}>파일 고르기</Button>
+        <Button variant="ghost" icon="doc" onClick={() => setPasteMode((v) => !v)}>텍스트로 붙여넣기</Button>
+      </div>
+      <input ref={ref} type="file" hidden multiple accept="application/pdf,image/png,image/jpeg" onChange={(e) => pick(e.target.files)} />
+      <p className="muted small" style={{ marginTop: -6 }}>PDF · 이미지(캡처) · 텍스트 · 파일당 20MB까지</p>
+      {pasteMode && (
+        <Field label="안내문 내용">
+          <textarea className="field" value={text} onChange={(e) => setText(e.target.value)} placeholder="과제 안내문을 붙여넣어 주세요" />
+        </Field>
+      )}
+      <ul className="list">
+        {files.map((f, i) => (
+          <li key={f.name + i} className="card card--flat row">
+            <span className="icon-circle"><Icon name={f.kind === 'RUBRIC' ? 'image' : 'file'} size={16} /></span>
+            <span className="grow stack" style={{ gap: 0, minWidth: 0 }}>
+              <strong className="ellipsis">{f.name}</strong>
+              <span className="muted small">{f.kind === 'RUBRIC' ? '평가기준표(선택)' : '안내문'} · {f.size}</span>
+            </span>
+            <Chip tone={f.kind === 'RUBRIC' ? 'gray' : 'ok'}>{f.kind === 'RUBRIC' ? '선택' : '완료'}</Chip>
+            <button type="button" className="icon-btn" aria-label={`${f.name} 빼기`} onClick={() => setFiles(files.filter((_, j) => j !== i))}><Icon name="x" size={14} /></button>
+          </li>
+        ))}
+      </ul>
+      {pct !== null && <Progress value={pct} label="안내문 읽기 진행률" />}
+      <Notice tone="info" icon="info">HWP 파일은 PDF로 저장해서 올려 주세요.</Notice>
+      {error && <Notice title="안내문을 읽지 못했어요">{error}</Notice>}
+    </Screen>
+  );
+}
+
