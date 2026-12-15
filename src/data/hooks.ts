@@ -6,6 +6,7 @@ import { ApiError, USE_MOCK, waitForJob } from '../api/client';
 import type * as T from '../api/types';
 import { db, ME_MEMBER_ID, mockEvidenceEvents } from '../mocks/db';
 import { agendaSourceLabel } from '../lib/meetingLabels';
+import { rememberReportId } from '../lib/reportMemory';
 
 const live = !USE_MOCK;
 const wait = (ms = 250) => new Promise((r) => setTimeout(r, ms));
@@ -250,6 +251,26 @@ export async function retryTimetableRead(jobId: string, onProgress: (p: number) 
 // ── 방 ───────────────────────────────────────────────
 export const useRooms = () => q(['rooms'], () => api.rooms().then((p) => p.items), () => db.rooms);
 export const useRoom = (roomId: string) => q(['room', roomId], () => api.room(roomId), () => db.rooms.find((r) => r.id === roomId) ?? db.rooms[0]);
+/**
+ * 방 설정 바꾸기(A023, PATCH /rooms/{roomId}). 지금은 방장이 고충 처리 시각(complaintBatchTime)을 바꾸는 데 써요.
+ * BE 는 version(필수)과 바꿀 필드만 받고, 정의 안 된 필드는 400 이에요. 응답은 갱신된 방(version 포함)이라
+ * ['room', roomId] 캐시에 바로 넣어서, 같은 방 정보를 보는 화면(6-6 승인 카드의 게시 시각 등)도 즉시 새 값을 봐요.
+ */
+export const useUpdateRoom = (roomId: string) =>
+  useAct(
+    (b: T.RoomPatch) => api.updateRoom(roomId, b),
+    (b) => {
+      // 시연 모드: 실제 서버처럼 값을 바꾸고 version 을 하나 올려요.
+      const room = db.rooms.find((r) => r.id === roomId) ?? db.rooms[0];
+      if (b.complaintBatchTime) room.complaintBatchTime = b.complaintBatchTime;
+      if (b.name) room.name = b.name;
+      if (b.deadlineAt) room.deadlineAt = b.deadlineAt;
+      room.version += 1;
+      return room;
+    },
+    [['room', roomId], ['rooms']],
+    (qc, room) => qc.setQueryData(['room', roomId], room),
+  );
 export const useMembers = (roomId: string, enabled = true) =>
   q(['members', roomId], () => ensureProfile().then(() => api.members(roomId)).then((list) => findMe(roomId, list)), () => db.members[roomId] ?? db.members.r1, enabled);
 /** 이 방에서 쓰는 내 이름 바꾸기(A025, PATCH /rooms/{roomId}/members/me). 바꾸면 방 안에서 '나'를 찾는 이름도 같이 갱신해요. */
@@ -683,7 +704,13 @@ export const useReadiness = (roomId: string) =>
 export const useReport = (roomId: string, reportId: string) => q(['report', roomId, reportId], () => api.report(roomId, reportId), () => db.report, true, TASK_POLL_MS);
 // A081은 Report를 바로 돌려줘요(작업 ID 아님). 백엔드에 점검(A079)이 없어서 7-1에서 바로 만들어요.
 export const useCreateReport = (roomId: string) =>
-  useAct((b: T.ReportInput) => api.createReport(roomId, b), () => db.report, [['report', roomId]]);
+  useAct(
+    (b: T.ReportInput) => api.createReport(roomId, b),
+    () => db.report,
+    [['report', roomId]],
+    // 목록 API 가 없어서, 만든 reportId 를 기억해 두어야 방 홈에서 다시 열 수 있어요(lib/reportMemory.ts 설명 참고).
+    (_qc, rp) => live && rp?.id && rememberReportId(roomId, rp.id),
+  );
 export const useSaveExplanation = (roomId: string, reportId: string) =>
   useAct(
     ({ contentHash, explanation }: T.ReportExplanation) => api.saveMyExplanation(roomId, reportId, { contentHash, explanation }),
@@ -700,6 +727,8 @@ export const useConfirmReport = (roomId: string, reportId: string) =>
 /** 시연용 데이터에만 있는 값 (API v0.3 외부 API에 없음). 실제 서버에서는 비어 있어요. */
 export const extras = {
   roomMeta: (roomId: string) => (live ? undefined : db.roomMeta[roomId]),
+  /** 시연 모드에서 방 홈의 기여 기록 리포트 띠가 바로 여는 시연용 리포트 id */
+  demoReportId: () => db.report.id,
   fullName: (memberId: string, fallback: string) => (live ? fallback : db.memberFullName[memberId] ?? fallback),
   scheduleShared: (memberId: string) => (live ? undefined : db.scheduleShared[memberId]),
   lowConfidence: () => (live ? {} : db.timetableLowConfidence),

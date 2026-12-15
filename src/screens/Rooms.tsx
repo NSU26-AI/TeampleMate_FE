@@ -1,7 +1,7 @@
 // 3-1 홈, 3-2 방 만들기, 3-3 팀원 초대, 3-4 초대 링크로 입장, 3-5 방 홈, 3-6 과제 안내문 업로드
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, QrCode, Screen, SectionLabel, Toggle, comingSoon } from '../components/ui';
+import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, QrCode, Screen, SectionLabel, Sheet, Toggle, comingSoon } from '../components/ui';
 import { api } from '../api/endpoints';
 import { ApiError, USE_MOCK, errorMessage } from '../api/client';
 import type * as T from '../api/types';
@@ -25,6 +25,7 @@ import {
   useRooms,
   useTasks,
   useTimetable,
+  useUpdateRoom,
   useScheduleEvents,
 } from '../data/hooks';
 import { CONTRIBUTION_NOTICE, INVITE_OWNER_ONLY_MESSAGE } from '../lib/messages';
@@ -33,6 +34,7 @@ import { dLabel, formatDayWithWeekday, formatFullDate, formatRange, formatShortD
 import { Link, navigate } from '../router';
 import { OnbMark, PENDING_INVITE_KEY } from './Onboarding';
 import { heatLevel } from '../lib/heat';
+import { canCreateReport, recalledReportId } from '../lib/reportMemory';
 
 const memberTone = (id: string): 'primary' | 'ai' | 'gray' => (id === 'm2' ? 'ai' : id === 'm3' ? 'gray' : 'primary');
 export const avatarTone = memberTone;
@@ -475,6 +477,9 @@ export function RoomHome({ roomId }: { roomId: string }) {
   const readiness = useReadiness(roomId);
   const messages = useMessages(roomId);
   const members = useMembers(roomId);
+  // 고충 처리 시각 설정 시트(방장 전용)와 기여 기록 리포트 띠의 안내 문구 상태
+  const [timeOpen, setTimeOpen] = useState(false);
+  const [reportNote, setReportNote] = useState<string | null>(null);
   if (room.isError) return <Screen title="방" back="/"><ErrorBox message={errorMessage(room.error)} onRetry={() => room.refetch()} /></Screen>;
   if (!room.data) return <Screen title="" back="/"><Loading /></Screen>;
   const r = room.data;
@@ -492,6 +497,21 @@ export function RoomHome({ roomId }: { roomId: string }) {
   const nextMs = plan.data?.milestones.find((m) => m.id === r.nextMilestoneId);
   const ready = readiness.data?.items.filter((i) => i.status === 'READY').length ?? 0;
   const alert = [...(messages.data ?? [])].reverse().find((m) => m.kind === 'REASSIGN_VOTE');
+  // 기여 기록 리포트 진입(기획서 시연 8번 "제출 전 점검 → 기여 기록 리포트"). 제출 전 점검(7-1)은 BE 에 없어서 이 띠가 7-2 로 가는 길이에요.
+  // BE 에 리포트 목록 API 가 없고 reportId 가 어떤 응답에도 실리지 않아서(lib/reportMemory.ts 참고),
+  // 이 기기에서 만들었거나 공유 주소로 열어 본 리포트만 id 를 기억해 바로 열 수 있어요.
+  const rememberedReport = USE_MOCK ? null : recalledReportId(roomId);
+  const openReport = () => {
+    setReportNote(null);
+    // 시연 모드: 시연용 리포트(7-2)가 바로 열려요.
+    if (USE_MOCK) return navigate(`/rooms/${roomId}/reports/${extras.demoReportId()}`);
+    // 기억한 id 가 있으면 방 단계와 상관없이 연다(이미 만든 리포트 조회는 팀원 누구나 가능해요, A082).
+    if (rememberedReport) return navigate(`/rooms/${roomId}/reports/${rememberedReport}`);
+    // 생성(A081)은 방장만 가능하고, 방 단계가 마무리(WRAP_UP·CLOSED)일 때만 열려요(아니면 409 INVALID_STATE).
+    if (!iAmOwner) return setReportNote('방장이 만든 리포트를 이 기기에서는 찾을 수 없어요. 방장에게 리포트 주소를 받아 열어 주세요.');
+    if (!canCreateReport(r.phase)) return setReportNote('프로젝트가 마무리 단계가 되면 만들 수 있어요.');
+    navigate(`/rooms/${roomId}/report/new`);
+  };
   return (
     <Screen
       title={
@@ -578,6 +598,12 @@ export function RoomHome({ roomId }: { roomId: string }) {
         <Link to={`/rooms/${roomId}/tasks`} className="rh-sec__link">할 일 보드</Link>
       </div>
       <Card className="rh-stats">
+        {/* PRD F-04: 방 홈에 진행률이 보여야 해요. 방 전체 진행률(서버가 계산한 progressPercent)을 한 줄로 보여줘요. */}
+        <div className="rh-progress">
+          <span>방 진행률</span>
+          <strong className="num">{Math.round(r.progressPercent)}%</strong>
+        </div>
+        <Progress value={r.progressPercent} tone="primary" label="방 진행률" />
         <div className="stats">
           <div><strong className="num">{counts.all}</strong><span>전체</span></div>
           <div><strong className="num" style={{ color: 'var(--c-ok)' }}>{counts.done}</strong><span>완료</span></div>
@@ -616,7 +642,69 @@ export function RoomHome({ roomId }: { roomId: string }) {
           <Icon name="chevron-right" size={18} strokeWidth={2.6} />
         </button>
       )}
+
+      {/* 기여 기록 리포트(7-2) 진입. 제출 전 점검 띠와 같은 연보라 띠 모양을 써요. */}
+      <button type="button" className="rh-ready rh-ready--next" onClick={openReport}>
+        <Icon name="doc" size={16} />
+        <span className="grow">기여 기록 리포트 · {USE_MOCK || rememberedReport ? '열어 보기' : iAmOwner ? '만들기' : '확인하기'}</span>
+        <Icon name="chevron-right" size={18} strokeWidth={2.6} />
+      </button>
+      {reportNote && <Notice tone="info" icon="alert" title={reportNote} />}
+
+      {/* 방장만 보이는 설정 줄(시안에 없는 항목). 화면 맨 아래에 둬서 시안의 위쪽 흐름을 해치지 않아요. PRD F-13: 기본 21:00, 방장이 바꿀 수 있어요. */}
+      {iAmOwner && (
+        <div className="rh-setting">
+          <span className="grow">고충 처리 시각 · <strong className="num">{r.complaintBatchTime}</strong></span>
+          <button type="button" className="rh-sec__link rh-setting__btn" aria-label="고충 처리 시각 변경" onClick={() => setTimeOpen(true)}>변경</button>
+        </div>
+      )}
+      <ComplaintTimeSheet open={timeOpen} onClose={() => setTimeOpen(false)} room={r} onStale={() => { void room.refetch(); void members.refetch(); }} />
     </Screen>
+  );
+}
+
+/**
+ * 고충 처리 시각 변경 시트(방장 전용, A023 PATCH /rooms/{roomId}).
+ * 요청 본문은 version 과 complaintBatchTime 두 필드만 보내요(BE 는 정의 안 된 필드를 400 으로 거절).
+ * 실패하면 시트를 닫지 않고 이유를 보여주고, 방 정보(version)·팀원(역할)을 다시 불러와요.
+ * 409 면 다시 불러온 최신 version 으로 같은 값을 그대로 다시 저장할 수 있어요.
+ */
+function ComplaintTimeSheet({ open, onClose, room, onStale }: { open: boolean; onClose: () => void; room: T.Room; onStale: () => void }) {
+  const update = useUpdateRoom(room.id);
+  const [time, setTime] = useState(room.complaintBatchTime);
+  const [error, setError] = useState<string | null>(null);
+  // 시트를 열 때마다 현재 저장된 값으로 시작해요(닫았다 열면 이전에 고치다 만 값을 지워요).
+  useEffect(() => {
+    if (open) {
+      setTime(room.complaintBatchTime);
+      setError(null);
+    }
+    // 열릴 때만 초기화해요. room 이 다시 불러와져도 입력 중인 값을 덮어쓰면 안 돼요.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  // BE 규칙 (?:[01][0-9]|2[0-3]):[0-5][0-9] 와 같은 24시간 HH:mm 만 보내요.
+  const valid = /^(?:[01][0-9]|2[0-3]):[0-5][0-9]$/.test(time);
+  const save = async () => {
+    setError(null);
+    try {
+      await update.mutateAsync({ version: room.version, complaintBatchTime: time });
+      onClose();
+    } catch (e) {
+      setError(e instanceof ApiError && e.status === 403 ? '방장만 바꿀 수 있어요.' : errorMessage(e));
+      onStale(); // 최신 version·역할을 다시 불러와요.
+    }
+  };
+  return (
+    <Sheet open={open} onClose={onClose} title="고충 처리 시각">
+      <div className="stack">
+        <p className="muted small" style={{ margin: 0 }}>익명 고충은 접수 즉시가 아니라 하루 한 번, 이 시각에 묶어서 팀에 꺼내요. 기본값은 21:00이에요.</p>
+        <Field label="처리 시각">
+          <input type="time" className="field" value={time} onChange={(e) => setTime(e.target.value)} />
+        </Field>
+        {error && <Notice title="저장하지 못했어요">{error}</Notice>}
+        <Button onClick={save} disabled={!valid || update.isPending}>저장</Button>
+      </div>
+    </Sheet>
   );
 }
 

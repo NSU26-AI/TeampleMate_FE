@@ -1,5 +1,5 @@
 // 7-1 제출 전 점검, 7-2 기여 기록 리포트
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from '../components/Icon';
 import { AgentBubble, Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Screen, Sheet, comingSoon, type Tone } from '../components/ui';
 import { ApiError, USE_MOCK, errorMessage } from '../api/client';
@@ -7,6 +7,7 @@ import type * as T from '../api/types';
 import { extras, myMemberId, useAssignment, useConfirmReport, useCreateReport, useRoom, useEvidenceEvents, useMembers, useReadiness, useReport, useSaveExplanation, useTaskTitle } from '../data/hooks';
 import { dLabel, formatDayTime, formatDayWithWeekday, formatShortDay, toDateInput } from '../lib/date';
 import { navigate } from '../router';
+import { rememberReportId } from '../lib/reportMemory';
 import { avatarTone } from './Rooms';
 
 const READY: Record<T.Readiness['items'][number]['status'], { label: string; tone: Tone }> = {
@@ -17,7 +18,8 @@ const READY: Record<T.Readiness['items'][number]['status'], { label: string; ton
 
 // ── 7-1 ───────────────────────────────────────────────
 // 실제 서버에는 제출 전 점검(A079)이 아직 없어요. 그때는 기여 기록 리포트(A081)를 바로 만들 수 있게 해요.
-function ReportStart({ roomId }: { roomId: string }) {
+// standalone 이면 방 홈의 "기여 기록 리포트" 띠에서 바로 온 것이라 "제출 전 점검" 제목·준비 중 안내 없이 리포트 만들기만 보여줘요.
+export function ReportStart({ roomId, standalone = false }: { roomId: string; standalone?: boolean }) {
   const room = useRoom(roomId);
   const create = useCreateReport(roomId);
   const end = toDateInput(new Date().toISOString());
@@ -30,15 +32,20 @@ function ReportStart({ roomId }: { roomId: string }) {
   const submit = async () => {
     setError(null);
     try {
+      // 본문은 courseName·periodStart·periodEnd 세 필드뿐이에요(BE 는 다른 필드를 400 으로 거절).
       const rp = await create.mutateAsync({ courseName: name.trim(), periodStart: from, periodEnd: to });
       navigate(`/rooms/${roomId}/reports/${rp.id}`);
     } catch (e) {
-      setError(errorMessage(e));
+      // BE: 방장이 아니면 403, 방 단계가 마무리(WRAP_UP·CLOSED)가 아니면 409 INVALID_STATE 예요.
+      if (e instanceof ApiError && e.code === 'INVALID_STATE') setError('프로젝트가 마무리 단계가 되면 만들 수 있어요.');
+      else if (e instanceof ApiError && e.status === 403) setError('방장만 만들 수 있어요.');
+      else setError(errorMessage(e));
     }
   };
+  const title = standalone ? '기여 기록 리포트' : '제출 전 점검';
   return (
-    <Screen title="제출 전 점검" back={`/rooms/${roomId}`} footer={<Button onClick={submit} disabled={!valid || create.isPending}>기여 기록 리포트 만들기</Button>}>
-      <Notice title="제출 전 점검은 아직 준비 중이에요">서버에 점검 기능이 아직 없어요. 기여 기록 리포트는 지금 만들 수 있어요.</Notice>
+    <Screen title={title} back={`/rooms/${roomId}`} footer={<Button onClick={submit} disabled={!valid || create.isPending}>기여 기록 리포트 만들기</Button>}>
+      {!standalone && <Notice title="제출 전 점검은 아직 준비 중이에요">서버에 점검 기능이 아직 없어요. 기여 기록 리포트는 지금 만들 수 있어요.</Notice>}
       <Field label="과목명">
         <input className="field" value={name} onChange={(e) => setCourse(e.target.value)} />
       </Field>
@@ -51,6 +58,20 @@ function ReportStart({ roomId }: { roomId: string }) {
       {error && <Notice title="리포트를 만들지 못했어요">{error}</Notice>}
     </Screen>
   );
+}
+
+/**
+ * 7-2 라우트 껍데기. 리포트를 불러오는 데 성공하면 그 id 를 이 기기에 기억해요.
+ * 방장이 공유한 주소로 처음 연 팀원도 다음부터는 방 홈의 "기여 기록 리포트" 띠로 바로 열 수 있어요(목록 API 가 없는 BE 의 빈칸을 메우는 최소 장치).
+ * 7-2 화면(ReportScreen) 자체는 건드리지 않아요.
+ */
+export function ReportRoute({ roomId, reportId }: { roomId: string; reportId: string }) {
+  const report = useReport(roomId, reportId);
+  const loaded = !!report.data;
+  useEffect(() => {
+    if (loaded && !USE_MOCK) rememberReportId(roomId, reportId);
+  }, [loaded, roomId, reportId]);
+  return <ReportScreen roomId={roomId} reportId={reportId} />;
 }
 
 export function Readiness({ roomId }: { roomId: string }) {
