@@ -109,6 +109,9 @@ function OfferCard({ roomId, task, members }: { roomId: string; task: T.Task; me
         <Chip tone="ok" icon="check">수락함</Chip>
       ) : o.status === 'REJECTED' ? (
         <Chip tone="gray">거절함 · 에이전트가 다른 사람을 찾아요</Chip>
+      ) : o.memberId !== myMemberId(roomId) ? (
+        // 남에게 온 제안은 본인만 답할 수 있어요(다른 사람이 누르면 서버가 403). 버튼 대신 기다리는 중이라고 알려요.
+        <Chip tone="gray">{n}님의 답을 기다리고 있어요</Chip>
       ) : (
         <div className="btn-row task-offer__btns">
           {/* 시안은 '수락'이 넓은 보라 버튼, '거절'이 회색 버튼이라 수락을 먼저 둬요. */}

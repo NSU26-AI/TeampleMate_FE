@@ -2,6 +2,7 @@ import { useEffect, type ReactNode } from 'react';
 import { makeQr } from '../lib/qr';
 import { Icon, type IconName } from './Icon';
 import { goBack, navigate } from '../router';
+import { useMeetings } from '../data/hooks';
 
 /** 375px 모바일 화면 틀. footer는 아래에 붙는 버튼 영역, nav는 방 아래 탭이에요. */
 export function Screen({
@@ -68,15 +69,21 @@ export type TabKey = 'home' | 'tasks' | 'minutes' | 'agent';
 const TABS: { key: TabKey; label: string; icon: IconName; path: (r: string) => string }[] = [
   { key: 'home', label: '방 홈', icon: 'home', path: (r) => `/rooms/${r}` },
   { key: 'tasks', label: '할 일', icon: 'list', path: (r) => `/rooms/${r}/tasks` },
-  { key: 'minutes', label: '회의록', icon: 'doc', path: (r) => `/rooms/${r}/meetings/m1/minutes` },
+  // 회의록 탭의 경로는 TabBar가 방의 실제 회의 id로 채워요(여기 값은 회의가 하나도 없을 때의 대체 경로).
+  { key: 'minutes', label: '회의록', icon: 'doc', path: (r) => `/rooms/${r}/meetings/new` },
   { key: 'agent', label: '에이전트', icon: 'chat', path: (r) => `/rooms/${r}/agent` },
 ];
 
 export function TabBar({ roomId, active }: { roomId: string; active: TabKey }) {
+  // 회의록 탭: 회의록이 만들어진 회의(완료·정리 중)가 있으면 가장 최근 것으로, 없으면 회의 시간 찾기로 보내요.
+  // (예전에는 회의 id를 m1로 고정해 두어 실제 서버에서는 링크가 깨졌어요.)
+  const meetings = useMeetings(roomId);
+  const minutesMeeting = (meetings.data ?? []).filter((m) => m.status === 'COMPLETED' || m.status === 'PROCESSING').at(-1);
+  const pathOf = (t: (typeof TABS)[number]) => (t.key === 'minutes' && minutesMeeting ? `/rooms/${roomId}/meetings/${minutesMeeting.id}/minutes` : t.path(roomId));
   return (
     <nav className="tabbar" aria-label="방 메뉴">
       {TABS.map((t) => (
-        <a key={t.key} href={'#' + t.path(roomId)} className={`tabbar__item${t.key === active ? ' tabbar__item--on' : ''}`} aria-current={t.key === active ? 'page' : undefined}>
+        <a key={t.key} href={'#' + pathOf(t)} className={`tabbar__item${t.key === active ? ' tabbar__item--on' : ''}`} aria-current={t.key === active ? 'page' : undefined}>
           <Icon name={t.icon} size={22} />
           <span>{t.label}</span>
         </a>
