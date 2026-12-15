@@ -32,6 +32,8 @@ const KIND_LABEL: Record<string, string> = {
   REASSIGN_VOTE: '재배분 투표',
   RULE_PROPOSAL: '규칙 제안',
   MEETING_PROPOSAL: '다음 회의 제안',
+  // BE의 실제 메시지 종류(MessageKind). 투표 카드는 voteId로 따로 그려요.
+  SUMMARY: '요약',
 };
 
 function Composer({ placeholder, onSend, busy }: { placeholder: string; onSend: (text: string) => Promise<unknown>; busy: boolean }) {
@@ -79,15 +81,25 @@ export function AgentRoom({ roomId }: { roomId: string }) {
   const [traceFor, setTraceFor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [messages.data?.length]);
+  // 새 메시지가 오면 맨 아래로. 효과 함수가 값을 반환하면 React가 정리 함수로 착각하므로 중괄호로 감싸 반환하지 않아요.
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end' });
+  }, [messages.data?.length]);
   const list = messages.data ?? [];
   let lastDay = '';
+  // 팔로업 답장 연결: BE는 replyToMessageId가 있어야 이 글을 팔로업의 첫 답장으로 기록하고 답장 분류(막힘·완료 등)를 시작해요.
+  // 값이 없으면 그냥 대화로만 저장돼 재배분이 시작되지 않아요. 나에게 온 가장 최근 팔로업 질문 중 내가 아직 답하지 않은 것을 찾아 붙여요.
+  const me = members.data?.find((x) => x.id === myMemberId(roomId));
+  const myLast = list.filter((m) => m.senderKind === 'MEMBER' && m.senderMemberId === me?.id).at(-1);
+  const pendingFollowup = me
+    ? list.filter((m) => m.kind === 'FOLLOWUP' && m.body.startsWith(me.nickname) && (!myLast || BigInt(m.sequence) > BigInt(myLast.sequence))).at(-1)
+    : undefined;
   return (
     <Screen
       title={<AgentHeader title="팀플메이트" sub={`${room.data?.name ?? ''} · 팀원 ${members.data?.length ?? 0}`} />}
       back={`/rooms/${roomId}`}
       nav={{ roomId, active: 'agent' }}
-      footer={<Composer placeholder="팀플메이트에게 답하기" busy={send.isPending} onSend={(text) => send.mutateAsync({ text }).catch((e) => setError(errorMessage(e)))} />}
+      footer={<Composer placeholder="팀플메이트에게 답하기" busy={send.isPending} onSend={(text) => send.mutateAsync({ text, ...(pendingFollowup ? { replyToMessageId: pendingFollowup.id } : {}) }).catch((e) => setError(errorMessage(e)))} />}
     >
       {/* 데모 방 전용 시간 이동. 헤더 오른쪽에 두면 가운데 제목과 겹쳐서 본문 맨 위 한 줄로 뺐어요. */}
       {room.data?.isDemo && (
