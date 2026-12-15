@@ -27,7 +27,9 @@
 /* 긴 한글 이름은 한 줄로 줄이고 말줄임 */
 .screen .meet-attend__name { font-size: 15px; font-weight: 700; line-height: 20px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .screen .meet-attend__sub { font-size: 12px; line-height: 16px; color: var(--c-sub); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.screen .meet-attend__row > .chip { padding: 4px 9px; }
+.screen .meet-attend__row .chip { padding: 4px 9px; }
+/* 내 줄은 도착 체크와 녹음 동의 버튼이 둘 다 보일 수 있어서 세로로 쌓아요(서로 독립이라 한쪽만 보일 수도 있어요) */
+.screen .meet-attend__actions { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex-shrink: 0; }
 /* 대기 중 칩: 시안은 주황(공통 warn은 노랑이라 여기서만 덮어써요) */
 .screen .meet-attend .chip--warn { background: var(--c-orange-bg); color: var(--c-orange); }
 .screen .meet-hint { margin: 16px 0 0; font-size: 11px; line-height: 17px; color: var(--c-sub); }

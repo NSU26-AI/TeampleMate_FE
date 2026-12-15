@@ -108,7 +108,7 @@ export const db = {
       {
         id: 'm1',
         roomId: 'r1',
-        status: 'CONFIRMED',
+        status: 'SCHEDULED',
         startsAt: '2026-11-25T15:00:00+09:00',
         endsAt: '2026-11-25T16:00:00+09:00',
         location: '3공학관 2층 라운지',

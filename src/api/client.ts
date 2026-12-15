@@ -181,7 +181,13 @@ export function errorMessage(e: unknown): string {
       VERSION_CONFLICT: '다른 팀원이 먼저 고쳤어요. 최신 내용을 다시 불러와 주세요.',
       INVITE_EXPIRED: '초대 링크가 만료됐어요. 방장에게 새 링크를 받아 주세요.',
       TIMETABLE_REQUIRED: '먼저 시간표를 등록해 주세요.',
-      CONSENT_REQUIRED: '전원이 녹음에 동의해야 해요.',
+      // BE에는 CONSENT_REQUIRED 코드가 없어요. 전원 녹음 동의가 없거나, 회의가 SCHEDULED가 아니거나, 회의록이 이미 있으면
+      // 회의 정리 시작(A048)이 모두 409 INVALID_STATE로 와요. 화면에서 상태·동의를 미리 막지만, 어긋났을 때를 위한 안내예요.
+      INVALID_STATE: '지금은 이 작업을 할 수 없어요. 참석자 전원이 녹음에 동의했는지, 회의가 이미 정리 중이거나 끝나지 않았는지 확인해 주세요.',
+      // 회의 정리 job이 실패했을 때의 errorCode(RecordingPipeline). 프롬프트·스택은 서버가 숨겨서 코드만 와요.
+      NO_VALID_CONTENT: '녹음에서 회의 내용을 찾지 못했어요. 소리가 잘 담겼는지 확인하고 다른 파일로 다시 올려 주세요.',
+      DEPENDENCY_UNAVAILABLE: '회의 정리 서비스가 잠시 응답하지 않아요. 잠시 후 다시 시도해 주세요.',
+      INTERNAL_ERROR: '회의를 정리하다 문제가 생겼어요. 잠시 후 다시 시도해 주세요.',
       FILE_TOO_LARGE: '파일이 너무 커요.',
       UNSUPPORTED_FILE_TYPE: '지원하지 않는 파일 형식이에요.',
       EXTRACTION_FAILED: '내용을 읽지 못했어요. 직접 입력해 주세요.',
@@ -189,4 +195,14 @@ export function errorMessage(e: unknown): string {
     return byCode[e.code] ?? e.message;
   }
   return '잠시 후 다시 시도해 주세요.';
+}
+
+/**
+ * 회의 정리(5-4) 전용 오류 문구. 공통 errorMessage와 다른 점은 EXTRACTION_FAILED예요.
+ * 공통 문구는 "직접 입력해 주세요"(시간표·과제 읽기용)인데, 회의 정리 job의 manualEntryAvailable은 BE에서 항상 false라
+ * 직접 입력 안내를 하면 안 돼요. 그래서 회의 정리에서는 다시 시도를 권해요.
+ */
+export function recordingErrorMessage(e: unknown): string {
+  if (e instanceof ApiError && e.code === 'EXTRACTION_FAILED') return '회의 내용을 정리하지 못했어요. 다시 시도해 주세요.';
+  return errorMessage(e);
 }
