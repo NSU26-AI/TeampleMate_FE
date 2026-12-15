@@ -1,5 +1,7 @@
 // 6-1 할 일 배분안, 6-2 할 일 보드, 6-3 할 일 상세 (체크리스트), 6-4 할 일 직접 추가
 import { useMemo, useState } from 'react';
+// 할 일 4개 화면 전용 스타일(시안 6-1~6-4). 공통 global.css는 건드리지 않고 여기서 더 구체적인 선택자로 덮어써요.
+import '../styles/tasks.css';
 import { Icon } from '../components/Icon';
 import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, Screen, Segmented, type Tone } from '../components/ui';
 import { errorMessage } from '../api/client';
@@ -20,7 +22,7 @@ import {
   useTaskEvents,
   useTasks,
 } from '../data/hooks';
-import { daysUntil, formatDayTime, formatDayWithWeekday, formatFullDate, formatMinutes, fromDateInput, sizeLabel, today, toDateInput } from '../lib/date';
+import { daysUntil, formatDayTime, formatDayWithWeekday, formatFullDate, fromDateInput, sizeLabel, today, toDateInput } from '../lib/date';
 import { Link, navigate } from '../router';
 import { avatarTone } from './Rooms';
 
@@ -34,6 +36,15 @@ const STATUS: Record<StatusKey, { label: string; tone: Tone }> = {
   LATE: { label: '지연', tone: 'danger' },
 };
 
+// 시안 6-4 카드 오른쪽의 아래 화살표. 공통 Icon에 없어서 이 화면에서만 쓰는 작은 SVG로 둬요.
+function Chevron() {
+  return (
+    <svg className="task-pick__chev" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M6 9l6 6 6-6" />
+    </svg>
+  );
+}
+
 // ── 6-1 ───────────────────────────────────────────────
 export function TaskAssignments({ roomId, meetingId }: { roomId: string; meetingId: string }) {
   const tasks = useTasks(roomId);
@@ -46,7 +57,7 @@ export function TaskAssignments({ roomId, meetingId }: { roomId: string; meeting
   return (
     <Screen title="할 일 배분안" back={`/rooms/${roomId}/meetings/${meetingId}/minutes`} footer={<Button onClick={() => navigate(`/rooms/${roomId}/tasks`)}>할 일 보드로</Button>}>
       {workload.length > 0 && (
-        <Card title="이번 주 업무량" aside={<span className="muted small">배정 / 가용 시간</span>}>
+        <Card className="task-load" title="이번 주 업무량" aside={<span className="muted small">배정 / 가용 시간</span>}>
           <ul className="list">
             {workload.map((w) => {
               const n = nameOf(members.data, w.memberId);
@@ -87,8 +98,8 @@ function OfferCard({ roomId, task, members }: { roomId: string; task: T.Task; me
     }
   };
   return (
-    <Card title={task.title} aside={<Chip tone="outline">{sizeLabel(task.estimatedMinutes)}</Chip>}>
-      <div className="row small">
+    <Card className="task-offer" title={task.title} aside={<Chip tone="outline">{sizeLabel(task.estimatedMinutes)}</Chip>}>
+      <div className="row small task-offer__who">
         <Avatar name={n} size={24} tone={avatarTone(o.memberId)} />
         <strong>{n}님에게 제안</strong>
         <span className="muted">· {formatDayWithWeekday(task.dueAt)}까지</span>
@@ -99,9 +110,10 @@ function OfferCard({ roomId, task, members }: { roomId: string; task: T.Task; me
       ) : o.status === 'REJECTED' ? (
         <Chip tone="gray">거절함 · 에이전트가 다른 사람을 찾아요</Chip>
       ) : (
-        <div className="btn-row">
-          <Button variant="secondary" small onClick={() => answer('REJECT')} disabled={respond.isPending}>거절</Button>
-          <Button small onClick={() => answer('ACCEPT')} disabled={respond.isPending}>수락</Button>
+        <div className="btn-row task-offer__btns">
+          {/* 시안은 '수락'이 넓은 보라 버튼, '거절'이 회색 버튼이라 수락을 먼저 둬요. */}
+          <Button onClick={() => answer('ACCEPT')} disabled={respond.isPending}>수락</Button>
+          <Button variant="secondary" onClick={() => answer('REJECT')} disabled={respond.isPending}>거절</Button>
         </div>
       )}
       {error && <Notice title="답하지 못했어요">{error}</Notice>}
@@ -127,10 +139,11 @@ export function TaskBoard({ roomId }: { roomId: string }) {
   return (
     <Screen
       title="할 일"
+      back={`/rooms/${roomId}`}
       right={<button type="button" className="icon-btn" aria-label="할 일 추가" onClick={() => navigate(`/rooms/${roomId}/tasks/new`)}><Icon name="plus" size={20} /></button>}
       nav={{ roomId, active: 'tasks' }}
     >
-      <div className="days" role="tablist" aria-label="마감 날짜">
+      <div className="days task-days" role="tablist" aria-label="마감 날짜">
         {days.map((d) => {
           const on = d === day;
           return (
@@ -142,9 +155,9 @@ export function TaskBoard({ roomId }: { roomId: string }) {
           );
         })}
       </div>
-      <div className="chips chips--scroll" role="tablist" aria-label="상태">
+      <div className="chips chips--scroll task-filters" role="tablist" aria-label="상태">
         {(['ALL', 'TODO', 'IN_PROGRESS', 'DONE', 'LATE'] as Filter[]).map((f) => (
-          <button key={f} type="button" role="tab" aria-selected={filter === f} className={`pill${filter === f ? ' pill--on' : ''}`} onClick={() => setFilter(f)}>
+          <button key={f} type="button" role="tab" aria-selected={filter === f} className={`pill task-filter${filter === f ? ' pill--on task-filter--on' : ''}`} onClick={() => setFilter(f)}>
             {f === 'ALL' ? '전체' : STATUS[f].label}
           </button>
         ))}
@@ -162,16 +175,22 @@ export function TaskBoard({ roomId }: { roomId: string }) {
           return (
             <li key={t.id}>
               <Link to={`/rooms/${roomId}/tasks/${t.id}`} className={`card task-row task-row--${s.toLowerCase()}`}>
-                <span className="task-row__origin muted small">{origin}{!t.assigneeMemberId ? ' · 담당자 없음' : ''}</span>
-                <span className="row">
-                  <Avatar name={n || '?'} size={30} tone={t.assigneeMemberId ? avatarTone(t.assigneeMemberId) : 'gray'} />
-                  <span className="grow stack" style={{ gap: 2, minWidth: 0 }}>
-                    <strong className="ellipsis">{t.title}</strong>
-                    <span className="muted small">
+                {/* 윗줄: 출처 라벨(왼쪽) + 담당 아바타(오른쪽). 미배정이면 회색 '?' */}
+                <span className="task-row__top">
+                  <span className="task-row__origin ellipsis">{origin}{!t.assigneeMemberId ? `${origin ? ' · ' : ''}담당자 없음` : ''}</span>
+                  <Avatar name={n || '?'} size={26} tone={t.assigneeMemberId ? avatarTone(t.assigneeMemberId) : 'gray'} />
+                </span>
+                {/* 제목: 길면 한 줄 말줄임(min-width:0으로 카드가 늘어나지 않게) */}
+                <strong className="task-row__title ellipsis">{t.title}</strong>
+                {/* 아랫줄: 시계 아이콘 + 마감 + 단계, 오른쪽에 상태 칩 */}
+                <span className="task-row__meta">
+                  <span className="task-row__due">
+                    <Icon name="clock" size={14} />
+                    <span className="ellipsis">
                       {formatDayWithWeekday(t.dueAt)}{s === 'LATE' ? ` · ${Math.max(1, late)}일 지남` : ''} · 단계 {done}/{t.steps.length}
                     </span>
                   </span>
-                  <Chip tone={STATUS[s].tone}>{STATUS[s].label}</Chip>
+                  <span className={`task-status task-status--${s.toLowerCase()}`}>{STATUS[s].label}</span>
                 </span>
               </Link>
             </li>
@@ -236,32 +255,43 @@ export function TaskDetail({ roomId, taskId }: { roomId: string; taskId: string 
       back={`/rooms/${roomId}/tasks`}
       footer={
         s !== 'DONE' && mine ? (
-          <div className="btn-row">
-            <Button variant="secondary" icon="refresh" onClick={() => navigate(`/rooms/${roomId}/agent`)}>재배분 요청</Button>
+          <div className="btn-row task-footer">
+            <Button variant="secondary" onClick={() => navigate(`/rooms/${roomId}/agent`)}>재배분 요청</Button>
             <Button onClick={finishAll} disabled={check.isPending}>남은 단계 모두 완료</Button>
           </div>
         ) : undefined
       }
     >
-      <div className="row">
-        <Chip tone={STATUS[s].tone}>{s === 'LATE' ? `지연 ${lateDays}일` : STATUS[s].label}</Chip>
-        {extras.taskOrigin(t.id) && <span className="muted small">{extras.taskOrigin(t.id)}에서 생성</span>}
+      {/* 상태 칩(지연은 분홍)과 출처 칩(회색)을 나란히 */}
+      <div className="row task-badges">
+        <span className={`task-status task-status--${s.toLowerCase()}`}>{s === 'LATE' ? `지연 ${lateDays}일` : STATUS[s].label}</span>
+        {extras.taskOrigin(t.id) && <span className="task-status task-status--origin">{extras.taskOrigin(t.id)}에서 생성</span>}
       </div>
-      <h1 className="page-title">{t.title}</h1>
-      <Card className="facts">
+      <h1 className="page-title task-title">{t.title}</h1>
+      <Card className="facts task-facts">
         <div><span className="muted small">담당</span><strong className="small">{t.assigneeMemberId ? extras.fullName(t.assigneeMemberId, nameOf(members.data, t.assigneeMemberId)) : '없음'}</strong></div>
         <div><span className="muted small">마감</span><strong className="small">{formatDayWithWeekday(t.dueAt)}</strong></div>
         <div><span className="muted small">크기</span><strong className="small">{sizeLabel(t.estimatedMinutes)}</strong></div>
       </Card>
-      <Card title="세부 단계" aside={<span className="num small strong">{done} / {t.steps.length} · {t.progressPercent}%</span>}>
-        <Progress value={t.progressPercent} tone={s === 'LATE' ? 'danger' : 'primary'} label="진행률" />
+      {/* 시안: 담당·마감·크기 바로 아래에 '연결된 평가 항목'을 아이콘 타일과 함께 보여줘요. */}
+      {rubric.length > 0 && (
+        <Card className="task-rubric">
+          <span className="task-tile" aria-hidden="true"><Icon name="flag" size={20} /></span>
+          <span className="stack task-rubric__text">
+            <span className="muted small">연결된 평가 항목</span>
+            <strong className="ellipsis">{rubric.map((r) => `${r.title}${r.points != null ? ` (${r.points}점)` : ''}`).join(', ')}</strong>
+          </span>
+        </Card>
+      )}
+      <Card className="task-steps" title="세부 단계" aside={<span className="num small strong task-steps__count">{done} / {t.steps.length} · {t.progressPercent}%</span>}>
+        <Progress value={t.progressPercent} tone="primary" label="진행률" />
         <ul className="list" style={{ marginTop: 10 }}>
           {t.steps.map((step) => {
             const on = Boolean(step.completedAt);
             return (
               <li key={step.id}>
                 <button type="button" className={`check-item${on ? ' check-item--on' : ''}`} aria-pressed={on} onClick={() => toggle(step)} disabled={check.isPending}>
-                  <span className="check-box" aria-hidden="true">{on && <Icon name="check" size={12} />}</span>
+                  <span className="check-box" aria-hidden="true">{on && <Icon name="check" size={14} />}</span>
                   <span className="grow">{step.text}</span>
                   {extras.aiStep(step.id) && <Chip tone="ai" icon="sparkle">AI 제안</Chip>}
                 </button>
@@ -278,23 +308,19 @@ export function TaskDetail({ roomId, taskId }: { roomId: string; taskId: string 
         )}
       </Card>
       {error && <Notice title="저장하지 못했어요">{error}</Notice>}
+      {/* 팔로업 기록: 시안은 카드가 아니라 제목 + 세로 타임라인(에이전트=보라 점, 팀원=주황 점) */}
       {(events.data?.length ?? 0) > 0 && (
-        <Card title="팔로업 기록">
+        <section className="task-log">
+          <h2 className="task-section-title">팔로업 기록</h2>
           <ol className="log">
             {events.data!.map((e) => (
-              <li key={e.id}>
+              <li key={e.id} className={e.actorMemberId ? 'log__member' : 'log__agent'}>
                 <span className="muted small">{formatDayTime(e.occurredAt)} · {e.actorMemberId ? nameOf(members.data, e.actorMemberId) : '에이전트'}</span>
                 <span className="small">{e.summary}</span>
               </li>
             ))}
           </ol>
-        </Card>
-      )}
-      {rubric.length > 0 && (
-        <Card className="card--flat">
-          <span className="muted small">연결된 평가 항목</span>
-          <div className="chips">{rubric.map((r) => <Chip key={r.id} tone="outline">{r.title}{r.points != null ? ` (${r.points}점)` : ''}</Chip>)}</div>
-        </Card>
+        </section>
       )}
     </Screen>
   );
@@ -347,57 +373,73 @@ export function TaskNew({ roomId }: { roomId: string }) {
       setError(errorMessage(e));
     }
   };
+  // 담당자 카드에 보이는 현재 선택 값의 이름
+  const assigneeLabel = assignee === 'AGENT' ? '에이전트에게 맡기기' : nameOf(members.data, assignee) || '에이전트에게 맡기기';
+  // 평가 항목은 시안처럼 한 개를 고르는 드롭다운이에요(고르지 않으면 빈 배열).
+  const rubricLabel = rubric.find((r) => r.id && rubricIds[0] === r.id);
   return (
     <Screen title="할 일 추가" back={`/rooms/${roomId}/tasks`} footer={<Button onClick={submit} disabled={!valid || add.isPending}>할 일 추가</Button>}>
-      <Field label="제목">
-        <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} />
-      </Field>
-      <div className="stack" style={{ gap: 8 }}>
-        <div className="row row--between">
-          <span className="form-field__label">세부 단계 <span className="form-field__hint">진행률은 체크한 개수로 계산해요</span></span>
+      {/* 제목 카드: 작은 라벨 + 입력 */}
+      <label className="card task-box">
+        <span className="task-box__label">제목</span>
+        <input className="task-box__input" value={title} onChange={(e) => setTitle(e.target.value)} />
+      </label>
+      {/* 세부 단계 카드: 시안은 체크 칸 + 문장 + x, 헤더 오른쪽에 'AI로 다시 제안' */}
+      <section className="card task-box task-newsteps">
+        <div className="task-newsteps__head">
+          <span className="task-box__label">세부 단계 · 진행률은 체크한 개수로 계산해요</span>
+          <button type="button" className="task-ai-btn" onClick={resuggest} disabled={suggesting || !title.trim()}>{suggesting ? '제안 받는 중' : 'AI로 다시 제안'}</button>
         </div>
         <ol className="step-edit">
           {steps.map((s, i) => (
             <li key={i}>
-              <span className="num muted small">{i + 1}</span>
-              <input className="field field--sm" value={s} aria-label={`${i + 1}단계`} onChange={(e) => setStepsState(steps.map((x, j) => (j === i ? e.target.value : x)))} />
+              <span className="check-box" aria-hidden="true" />
+              <input className="task-step-input" value={s} aria-label={`${i + 1}단계`} onChange={(e) => setStepsState(steps.map((x, j) => (j === i ? e.target.value : x)))} />
               <button type="button" className="icon-btn" aria-label={`${i + 1}단계 빼기`} onClick={() => setStepsState(steps.filter((_, j) => j !== i))}><Icon name="x" size={14} /></button>
             </li>
           ))}
         </ol>
-        <div className="row row--between">
-          <button type="button" className="link-btn" onClick={() => setStepsState([...steps, ''])}>+ 단계 추가</button>
-          <Button variant="ghost" small icon="sparkle" onClick={resuggest} disabled={suggesting || !title.trim()}>{suggesting ? '제안 받는 중' : 'AI로 다시 제안'}</Button>
-        </div>
-      </div>
-      <Field label="담당자" hint="비우면 에이전트가 이유와 함께 제안해요">
-        <div className="chips">
-          <button type="button" className={`pill${assignee === 'AGENT' ? ' pill--on' : ''}`} onClick={() => setAssignee('AGENT')}>에이전트에게 맡기기</button>
-          {(members.data ?? []).map((m) => (
-            <button key={m.id} type="button" className={`pill${assignee === m.id ? ' pill--on' : ''}`} onClick={() => setAssignee(m.id)}>{m.nickname}</button>
-          ))}
-        </div>
-      </Field>
-      <Field label="마감일" hint={due ? formatFullDate(due, true) : undefined}>
-        <input type="date" className="field" value={due} onChange={(e) => setDue(e.target.value)} />
-      </Field>
-      <Field label="크기 (예상 시간)" hint={formatMinutes(Number(size))}>
+        <button type="button" className="link-btn task-add-step" onClick={() => setStepsState([...steps, ''])}>+ 단계 추가</button>
+      </section>
+      {/* 담당자: 카드 전체를 덮는 투명 select가 탭을 받아요(화면에는 선택값과 화살표만 보임) */}
+      <label className="card task-pick">
+        <span className="task-tile" aria-hidden="true"><Icon name="sparkle" size={20} /></span>
+        <span className="task-pick__text">
+          <span className="task-box__label">담당자 · 비우면 에이전트가 이유와 함께 제안해요</span>
+          <strong className="ellipsis">{assigneeLabel}</strong>
+        </span>
+        <Chevron />
+        <select className="task-pick__native" aria-label="담당자" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
+          <option value="AGENT">에이전트에게 맡기기</option>
+          {(members.data ?? []).map((m) => <option key={m.id} value={m.id}>{m.nickname}</option>)}
+        </select>
+      </label>
+      <label className="card task-pick">
+        <span className="task-tile task-tile--pink" aria-hidden="true"><Icon name="calendar" size={20} /></span>
+        <span className="task-pick__text">
+          <span className="task-box__label">마감일</span>
+          <strong className="ellipsis">{due ? formatFullDate(due, true) : '날짜를 골라 주세요'}</strong>
+        </span>
+        <Chevron />
+        <input type="date" className="task-pick__native" aria-label="마감일" value={due} onChange={(e) => setDue(e.target.value)} />
+      </label>
+      {rubric.length > 0 && (
+        <label className="card task-pick">
+          <span className="task-tile" aria-hidden="true"><Icon name="flag" size={20} /></span>
+          <span className="task-pick__text">
+            <span className="task-box__label">관련 평가 항목 (선택)</span>
+            <strong className="ellipsis">{rubricLabel ? `${rubricLabel.title}${rubricLabel.points != null ? ` (${rubricLabel.points}점)` : ''}` : '선택 안 함'}</strong>
+          </span>
+          <Chevron />
+          <select className="task-pick__native" aria-label="관련 평가 항목" value={rubricIds[0] ?? ''} onChange={(e) => setRubricIds(e.target.value ? [e.target.value] : [])}>
+            <option value="">선택 안 함</option>
+            {rubric.map((r) => r.id && <option key={r.id} value={r.id}>{r.title}{r.points != null ? ` (${r.points}점)` : ''}</option>)}
+          </select>
+        </label>
+      )}
+      <Field label="크기 (예상 시간)">
         <Segmented label="크기" options={SIZES} value={size} onChange={setSize} />
       </Field>
-      {rubric.length > 0 && (
-        <Field label="관련 평가 항목 (선택)">
-          <div className="chips">
-            {rubric.map((r) => {
-              const on = Boolean(r.id && rubricIds.includes(r.id));
-              return (
-                <button key={r.id ?? r.title} type="button" className={`pill${on ? ' pill--on' : ''}`} aria-pressed={on} onClick={() => r.id && setRubricIds(on ? rubricIds.filter((x) => x !== r.id) : [...rubricIds, r.id])}>
-                  {r.title}{r.points != null ? ` (${r.points}점)` : ''}
-                </button>
-              );
-            })}
-          </div>
-        </Field>
-      )}
       {error && <Notice title="추가하지 못했어요">{error}</Notice>}
     </Screen>
   );

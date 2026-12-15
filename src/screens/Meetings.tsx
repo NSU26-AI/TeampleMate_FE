@@ -1,5 +1,6 @@
 // 4-1 공통 빈 시간·회의 길이, 4-2 회의 후보 투표, 4-3 회의 확정·안건
 // 5-1 회의 준비·동의·출석, 5-2 녹음 파일 올리기, 5-3 회의 녹음, 5-4 회의 정리 중, 5-5 회의록
+import '../styles/meeting.css';
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, Screen, Segmented, Sheet } from '../components/ui';
@@ -187,15 +188,16 @@ export function MeetingVote({ roomId, meetingId }: { roomId: string; meetingId: 
           return (
             <li key={o.id}>
               <button type="button" role="radio" aria-checked={on} className={`card option${on ? ' option--on' : ''}`} onClick={() => setPick(o.id)}>
-                <span className="grow stack" style={{ gap: 8, minWidth: 0 }}>
+                <span className="grow stack vote-main">
                   <strong>{o.label}</strong>
-                  {c && <Chip tone={c.relaxation === 'NONE' ? 'ok' : 'warn'}>{label(c)}</Chip>}
+                  {/* 조건을 푼 방식별 색(시안): 합류=주황, 단축=파랑, 모두 참석=초록. 칩은 글자 폭만큼만 */}
+                  {c && <span className={`vote-tone vote-tone--${c.relaxation}`}><Chip tone={c.relaxation === 'NONE' ? 'ok' : 'warn'}>{label(c)}</Chip></span>}
                 </span>
                 {/* 시안: 오른쪽 위에 라디오, 그 아래에 투표한 사람 아바타와 표 수 */}
                 <span className="stack" style={{ alignItems: 'flex-end', gap: 10 }}>
                   <span className={`radio${on ? ' radio--on' : ''}`} aria-hidden="true" />
                   <span className="row" style={{ gap: 6 }}>
-                    <span className="avatars">{voters.map((id) => <Avatar key={id} name={nameOf(members.data, id)} size={22} tone={avatarTone(id)} />)}</span>
+                    <span className="avatars">{voters.map((id) => <span key={id} className={`mc mc--${Math.max(0, (members.data ?? []).findIndex((x) => x.id === id)) % 4}`}><Avatar name={nameOf(members.data, id)} size={22} tone={avatarTone(id)} /></span>)}</span>
                     <span className="muted small num">{o.count}표</span>
                   </span>
                 </span>
@@ -232,7 +234,7 @@ export function MeetingConfirmed({ roomId, meetingId }: { roomId: string; meetin
     setAdding(false);
   };
   // 투표가 끝나면 서버는 채택된 시간(startsAt)만 기록하고 회의는 VOTING으로 둬요. 방장이 확정(A042)해야 SCHEDULED가 돼요.
-  const iAmOwner = (members.data ?? []).some((x) => x.id === myMemberId() && x.role === 'OWNER');
+  const iAmOwner = (members.data ?? []).some((x) => x.id === myMemberId(roomId) && x.role === 'OWNER');
   const needsConfirm = Boolean(m.startsAt) && m.status === 'VOTING';
   const doConfirm = async () => {
     setConfirmError(null);
@@ -337,7 +339,6 @@ export function MeetingStart({ roomId, meetingId }: { roomId: string; meetingId:
   const m = meeting.data;
   const list = parts.data;
   const agreed = list.filter((p) => p.recordingConsented).length;
-  const mine = list.find((p) => p.memberId === myMemberId(roomId));
   const allAgreed = agreed === list.length;
   const lateCand = cands.data?.find((c) => c.startsAt === m.startsAt && c.relaxation === 'LATE_JOIN');
   return (
@@ -345,28 +346,37 @@ export function MeetingStart({ roomId, meetingId }: { roomId: string; meetingId:
       title="회의 시작 전"
       back={`/rooms/${roomId}`}
       footer={
-        <div className="stack" style={{ gap: 6 }}>
+        <div className="meet-footer">
           <Button icon="upload" onClick={() => navigate(`/rooms/${roomId}/meetings/${meetingId}/upload`)}>녹음 파일 올리기</Button>
-          <Button variant="ghost" icon="mic" disabled={!allAgreed} onClick={() => navigate(`/rooms/${roomId}/meetings/${meetingId}/record`)}>앱으로 직접 녹음하기 (선택)</Button>
+          {/* 시안: 연보라 채움 + 보라 글씨. 전원 동의 전에는 누를 수 없지만 모양은 그대로 둬요(meeting.css) */}
+          <Button variant="secondary" disabled={!allAgreed} onClick={() => navigate(`/rooms/${roomId}/meetings/${meetingId}/record`)}>앱으로 직접 녹음하기 (선택)</Button>
         </div>
       }
     >
-      <Card className="card--hero">
-        <strong className="hero__text">{m.startsAt ? `${formatShortDay(m.startsAt)} 정기 회의` : '회의'}</strong>
-        <span className="small">오늘 {m.startsAt ? formatTime(m.startsAt) : ''} · {m.location ?? '장소 미정'}</span>
-      </Card>
-      <Card title="참석 체크와 녹음 동의" aside={<Chip tone={allAgreed ? 'ok' : 'warn'}>{agreed} / {list.length} 동의</Chip>}>
-        <ul className="list list--divided">
+      {/* 시안 5-1: 연하늘 카드. 위에 작은 회의 이름, 아래에 굵은 일시·장소 */}
+      <div className="meet-info">
+        <span className="meet-info__label">{m.startsAt ? `${formatShortDay(m.startsAt)} 정기 회의` : '회의'}</span>
+        <strong className="meet-info__main">오늘 {m.startsAt ? formatTime(m.startsAt) : ''} · {m.location ?? '장소 미정'}</strong>
+      </div>
+      {/* 동의 현황은 칩이 아니라 작은 회색 글씨(시안) */}
+      <Card className="meet-attend" title="참석 체크와 녹음 동의" aside={<span className="meet-attend__count">{agreed} / {list.length} 동의</span>}>
+        <ul className="meet-attend__list">
           {list.map((p) => {
             const name = nameOf(members.data, p.memberId);
             const me = p.memberId === myMemberId(roomId);
             const lateAt = lateCand?.lateMemberId === p.memberId ? lateCand.lateJoinAt : null;
             return (
-              <li key={p.memberId} className="row">
-                <Avatar name={name} size={34} tone={avatarTone(p.memberId)} />
-                <span className="grow stack" style={{ gap: 0 }}>
-                  <strong className="small">{extras.fullName(p.memberId, name)}</strong>
-                  <span className="muted small">
+              <li key={p.memberId} className="meet-attend__row">
+                {/* 도착 체크 표시. 본인이 아직 도착 전이면 눌러서 체크해요(기존 '도착 체크' 동작과 같은 요청) */}
+                {me && !p.arrivedAt ? (
+                  <button type="button" className="meet-check" aria-label="도착 체크" onClick={() => checkIn.mutate()} disabled={checkIn.isPending} />
+                ) : (
+                  <span className={`meet-check${p.arrivedAt ? ' meet-check--on' : ''}`} role="img" aria-label={p.arrivedAt ? '도착함' : '도착 전'}>{p.arrivedAt && <Icon name="check" size={14} strokeWidth={3} />}</span>
+                )}
+                <Avatar name={name} size={40} tone={avatarTone(p.memberId)} />
+                <span className="grow stack meet-attend__who">
+                  <strong className="meet-attend__name">{extras.fullName(p.memberId, name)}</strong>
+                  <span className="meet-attend__sub">
                     {p.arrivedAt ? `${formatTime(p.arrivedAt)} 도착 · 체크 완료` : lateAt ? `${formatTime(lateAt)} 합류 예정 · 도착 시 체크` : '도착 전'}
                   </span>
                 </span>
@@ -375,21 +385,21 @@ export function MeetingStart({ roomId, meetingId }: { roomId: string; meetingId:
                 ) : me && !p.recordingConsented ? (
                   <Button small onClick={() => consent.mutate()} disabled={consent.isPending}>녹음 동의</Button>
                 ) : (
-                  <Chip tone={p.recordingConsented ? 'ok' : 'gray'}>{p.recordingConsented ? '동의함' : '대기 중'}</Chip>
+                  <Chip tone={p.recordingConsented ? 'ok' : 'warn'}>{p.recordingConsented ? '동의함' : '대기 중'}</Chip>
                 )}
               </li>
             );
           })}
         </ul>
-        <p className="muted small" style={{ marginBottom: 0 }}>체크한 시각이 도착 시각으로 기록돼요. 전원 동의 전에는 녹음을 시작할 수 없어요.</p>
-        {mine && !mine.recordingConsented && mine.arrivedAt && null}
+        <p className="meet-hint">체크한 시각이 도착 시각으로 기록돼요. 전원 동의 전에는 녹음을 시작할 수 없어요.</p>
       </Card>
-      <Card title="오늘 안건">
-        <ol className="plain-list">
+      <Card className="meet-agenda" title="오늘 안건">
+        <ol className="meet-agenda__list">
           {m.agendaItems.map((a, i) => <li key={a.id}>{i + 1}. {a.text.replace(/ \(.*\)$/, '').replace(/ 정하기$/, '')}</li>)}
         </ol>
       </Card>
-      <Notice tone="info" icon="lock">녹음은 회의록을 만든 뒤 30일 동안만 보관하고 이 방 팀원만 들을 수 있어요. 따로 녹음할 때도 동의는 여기서 받아요.</Notice>
+      {/* 시안: 박스 없이 작은 잠금 아이콘 + 11px 회색 문구 */}
+      <p className="meet-lock"><Icon name="lock" size={13} /><span>녹음은 회의록을 만든 뒤 30일 동안만 보관하고 이 방 팀원만 들을 수 있어요. 따로 녹음할 때도 동의는 여기서 받아요.</span></p>
     </Screen>
   );
 }
@@ -401,7 +411,9 @@ export function RecordingUpload({ roomId, meetingId }: { roomId: string; meeting
   const [duration, setDuration] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const ref = useRef<HTMLInputElement>(null);
-  const demo = USE_MOCK && !file;
+  // 시연(목) 모드에서는 시안처럼 이미 고른 파일 카드를 보여 줘요. X로 지우면 사라져요.
+  const [demoGone, setDemoGone] = useState(false);
+  const demo = USE_MOCK && !file && !demoGone;
   const pick = (f: File | undefined) => {
     if (!f) return;
     if (!/\.(m4a|mp3|wav)$/i.test(f.name)) return setError('m4a, mp3, wav 파일만 올릴 수 있어요.');
@@ -422,24 +434,36 @@ export function RecordingUpload({ roomId, meetingId }: { roomId: string; meeting
   const m = meeting.data;
   return (
     <Screen title="녹음 파일 올리기" back={`/rooms/${roomId}/meetings/${meetingId}/start`} footer={<Button onClick={go} disabled={(!file && !demo) || Boolean(error)}>회의록 만들기</Button>}>
-      <Field label="어느 회의의 녹음인가요?">
-        <div className="field field--static">{m?.startsAt ? `${formatDayWithWeekday(m.startsAt)} ${formatTime(m.startsAt)} 정기 회의` : '회의'}</div>
-      </Field>
-      <p className="muted small">휴대폰 녹음 앱이나 Zoom 녹음처럼 따로 녹음한 파일을 올려도 돼요. 올리면 받아쓰고 화자를 구분해 회의록을 만들어요.</p>
-      <button type="button" className="dropzone" onClick={() => ref.current?.click()}>
+      {/* 시안 5-2: 연하늘 카드. 위에 작은 질문, 아래에 굵은 회의 이름 */}
+      <div className="meet-info">
+        <span className="meet-info__label">어느 회의의 녹음인가요?</span>
+        <strong className="meet-info__main">{m?.startsAt ? `${formatDayWithWeekday(m.startsAt)} ${formatTime(m.startsAt)} 정기 회의` : '회의'}</strong>
+      </div>
+      <p className="meet-desc">휴대폰 녹음 앱이나 Zoom 녹음처럼 따로 녹음한 파일을 올려도 돼요. 올리면 받아쓰고 화자를 구분해 회의록을 만들어요.</p>
+      <button type="button" className="dropzone upload-drop" onClick={() => ref.current?.click()}>
         <Icon name="upload" size={24} />
         <strong>파일 고르기</strong>
-        <span className="muted small">m4a · mp3 · wav · 최대 2시간</span>
+        <span className="upload-drop__sub">m4a · mp3 · wav · 최대 2시간</span>
       </button>
       <input ref={ref} type="file" hidden accept=".m4a,.mp3,.wav,audio/*" onChange={(e) => pick(e.target.files?.[0])} />
       {(file || demo) && (
-        <Card className="card--flat row">
-          <span className="icon-circle"><Icon name="mic" size={16} /></span>
-          <span className="grow stack" style={{ gap: 2 }}>
-            <strong className="small ellipsis">{file?.name ?? '회의_1125.m4a'}</strong>
-            <span className="muted small">{file ? `${duration}${duration ? ' · ' : ''}${Math.round(file.size / 1024 / 1024)}MB` : '52분 10초 · 48MB'}</span>
-          </span>
-          <Chip tone="ok" icon="check">준비됨</Chip>
+        <Card className="upload-file">
+          <div className="upload-file__row">
+            <span className="upload-file__icon"><Icon name="mic" size={20} /></span>
+            <span className="grow stack upload-file__text">
+              <strong className="upload-file__name">{file?.name ?? '회의_1125.m4a'}</strong>
+              <span className="upload-file__meta">{file ? `${duration}${duration ? ' · ' : ''}${Math.round(file.size / 1024 / 1024)}MB` : '52분 10초 · 48MB'}</span>
+            </span>
+            {/* 고른 파일 빼기. 실제 올리기는 다음 화면(5-4)에서 시작해요 */}
+            <button type="button" className="upload-file__remove" aria-label="파일 빼기" onClick={() => { setFile(null); setDuration(''); setError(null); setDemoGone(true); if (ref.current) ref.current.value = ''; }}><Icon name="x" size={18} /></button>
+          </div>
+          {/* 시연 화면에만 시안의 진행 막대를 보여요. 실제 업로드 진행률은 5-4에서 보여 줘요 */}
+          {demo && (
+            <>
+              <Progress value={64} label="올리는 진행률" />
+              <span className="upload-file__pct">올리는 중 64%</span>
+            </>
+          )}
         </Card>
       )}
       {error && <Notice title="이 파일은 쓸 수 없어요">{error}</Notice>}
@@ -548,26 +572,26 @@ export function MeetingProcessing({ roomId, meetingId }: { roomId: string; meeti
   return (
     <Screen title="" back={`/rooms/${roomId}`} footer={<Button variant="secondary" onClick={() => navigate(`/rooms/${roomId}`)}>기다리지 않고 방 홈으로</Button>}>
       <div className="reading">
+        {/* 시안 5-4: 굵은 보라 테두리 원 안에 문서 아이콘 */}
+        <span className="proc-ring" aria-hidden="true"><Icon name="doc" size={34} /></span>
         <h2 className="reading__title">회의를 정리하고 있어요</h2>
         <p className="muted center">끝나면 팀원 모두에게 회의록과 할 일 배분안을 보내드려요.</p>
       </div>
       {error && <Notice title="회의록을 만들지 못했어요">{error}</Notice>}
       <div className="stats stats--cards">
-        <div className="card"><strong className="num">{stage >= 2 ? decided : '–'}</strong><span>결정</span></div>
-        <div className="card"><strong className="num">{stage >= 2 ? deferred : '–'}</strong><span>보류</span></div>
-        <div className="card"><strong className="num">{stage >= 2 ? mn?.taskCandidates.length ?? 0 : '–'}</strong><span>할 일</span></div>
-        <div className="card"><strong className="num">{USE_MOCK ? 52 : '–'}</strong><span>분 녹음</span></div>
+        <div className="card stat--purple"><strong className="num">{stage >= 2 ? decided : '–'}</strong><span>결정</span></div>
+        <div className="card stat--orange"><strong className="num">{stage >= 2 ? deferred : '–'}</strong><span>보류</span></div>
+        <div className="card stat--green"><strong className="num">{stage >= 2 ? mn?.taskCandidates.length ?? 0 : '–'}</strong><span>할 일</span></div>
+        <div className="card stat--blue"><strong className="num">{USE_MOCK ? 52 : '–'}</strong><span>분 녹음</span></div>
       </div>
-      <Card>
+      <Card className="proc-steps">
         <ol className="progress-steps">
           {steps.map((s, i) => (
             <li key={s.label} className={`progress-steps__item progress-steps__item--${i < stage ? 'done' : i === stage ? 'now' : 'todo'}`}>
               <span className="progress-steps__dot" aria-hidden="true">{i < stage ? <Icon name="check" size={12} /> : null}</span>
-              <span className="grow stack" style={{ gap: 0 }}>
-                <span>{s.label}</span>
-                {i < stage && s.sub && USE_MOCK && <span className="muted small">{s.sub}</span>}
-              </span>
-              <span className="muted small">{i < stage ? '완료' : i === stage ? '진행 중' : ''}</span>
+              <span className="grow">{s.label}</span>
+              {/* 시안: 끝난 단계는 오른쪽에 결과(예: 52분 · 48MB), 진행 중 단계는 '진행 중' */}
+              <span className="proc-steps__right">{i < stage ? (USE_MOCK && s.sub ? s.sub : '완료') : i === stage ? '진행 중' : ''}</span>
             </li>
           ))}
         </ol>
@@ -608,56 +632,82 @@ export function Minutes({ roomId, meetingId }: { roomId: string; meetingId: stri
   };
   return (
     <Screen
-      title={m.startsAt ? `${formatShortDay(m.startsAt)} 회의록` : '회의록'}
+      /* 시안 5-5: 제목 아래에 작은 글씨로 시간·장소·인원을 같이 보여요 */
+      title={
+        <span className="mn-title">
+          <span>{m.startsAt ? `${formatShortDay(m.startsAt)} 회의록` : '회의록'}</span>
+          <small>
+            {[
+              m.startsAt && `${formatTime(m.startsAt)} – ${USE_MOCK ? '15:52' : formatTime(m.endsAt ?? m.startsAt)}`,
+              m.location?.replace('2층 ', ''),
+              `${members.data?.length ?? 0}명`,
+            ].filter(Boolean).join(' · ')}
+          </small>
+        </span>
+      }
       back={`/rooms/${roomId}`}
       footer={<Button onClick={next} disabled={confirm.isPending}>할 일 배분안 보기</Button>}
       nav={{ roomId, active: 'minutes' }}
     >
-      <p className="muted small" style={{ marginTop: -8 }}>
-        {[
-          m.startsAt && `${formatTime(m.startsAt)} – ${USE_MOCK ? '15:52' : formatTime(m.endsAt ?? m.startsAt)}`,
-          m.location?.replace('2층 ', ''),
-          `${members.data?.length ?? 0}명`,
-        ].filter(Boolean).join(' · ')}
-      </p>
       {error && <Notice title="회의록을 확정하지 못했어요">{error}</Notice>}
 
       {mn.summary && (
-        <Card title="요약">
+        <Card className="mn-card" title="요약">
           <p style={{ margin: 0 }}>{mn.summary}</p>
         </Card>
       )}
 
-      <Card title={<>결정 사항 <span className="num muted">{decided.length}</span></>}>
-        <ul className="list list--bullets">
+      {/* 결정 사항: 보라 체크 사각형 + 결정 문장, 이전 결정을 바꾼 경우 아래에 주황 작은 글씨 */}
+      <Card className="mn-card" title={<>결정 사항 <span className="num">{decided.length}</span></>}>
+        <ul className="mn-decisions">
           {decided.map((d) => (
             <li key={d.id}>
-              <span>{d.text}</span>
-              {d.conflictsWithId && <Chip tone="warn" icon="refresh">{extras.conflictNote(d.conflictsWithId)}</Chip>}
+              <span className="mn-check" aria-hidden="true"><Icon name="check" size={12} strokeWidth={3} /></span>
+              <span className="grow stack mn-decisions__text">
+                <span>{d.text}</span>
+                {d.conflictsWithId && <span className="mn-conflict">{extras.conflictNote(d.conflictsWithId)}</span>}
+              </span>
             </li>
           ))}
         </ul>
       </Card>
 
       {deferred.length > 0 && (
-        <Card title={<>보류 <span className="num muted">{deferred.length}</span></>}>
-          <ul className="list list--bullets">
+        <Card className="mn-card" title={<>보류 <span className="num">{deferred.length}</span></>}>
+          <ul className="mn-deferred">
             {deferred.map((d) => (
-              <li key={d.id} className="row row--between">
+              <li key={d.id}>
                 <span>{d.text}</span>
-                <Chip tone="outline">다음 안건</Chip>
+                <Chip tone="warn">다음 안건</Chip>
               </li>
             ))}
           </ul>
         </Card>
       )}
 
-      <Card title={<>할 일 <span className="num muted">{mn.taskCandidates.length}</span></>}>
-        <ul className="list list--divided">
+      {/* 시안 순서: 결정 → 보류 → 악마의 변호인 → 할 일 → 화자 확인 */}
+      {open.map((c) => (
+        <Card key={c.id} className="card--devil mn-devil">
+          <div className="mn-devil__head">
+            <Chip tone="warn"><Icon name="flag" size={11} />악마의 변호인</Chip>
+            <span>빠르게 정해진 결정 · 회의당 최대 2개</span>
+          </div>
+          <p className="mn-devil__q"><strong>“{mn.decisions.find((d) => d.id === c.decisionId)?.text}”</strong>에 질문</p>
+          <p className="mn-devil__body">{c.question}</p>
+          <p className="mn-devil__note">결정을 뒤집지 않고 질문만 던져요.</p>
+          <div className="mn-devil__actions">
+            <Button variant="secondary" small onClick={() => respond.mutate({ cardId: c.id, action: 'DISMISS' })}>괜찮아요, 그대로 가요</Button>
+            <Button small onClick={() => respond.mutate({ cardId: c.id, action: 'ADD_TO_AGENDA' })}>다음 회의 안건으로</Button>
+          </div>
+        </Card>
+      ))}
+
+      <Card className="mn-card" title={<>할 일 <span className="num">{mn.taskCandidates.length}</span></>}>
+        <ul className="mn-tasks">
           {mn.taskCandidates.map((c) => (
-            <li key={c.candidateKey} className="row row--between">
-              <span className="small strong">{c.title}</span>
-              <Chip tone={c.volunteerMemberId ? 'primary' : 'gray'}>
+            <li key={c.candidateKey}>
+              <span className="mn-tasks__title">{c.title}</span>
+              <Chip tone={c.volunteerMemberId ? 'primary' : 'warn'}>
                 {c.volunteerMemberId ? `${nameOf(members.data, c.volunteerMemberId)}${c.volunteerMemberId === myMemberId(roomId) ? ' 자원' : ''}` : '담당자 없음'}
               </Chip>
             </li>
@@ -665,15 +715,15 @@ export function Minutes({ roomId, meetingId }: { roomId: string; meetingId: stri
         </ul>
       </Card>
 
-      <Card title="누가 말했나요?" desc="한 번만 확인하면 돼요">
-        <div className="chips">
+      <Card className="mn-card" title="누가 말했나요?" aside={<span>한 번만 확인하면 돼요</span>}>
+        <div className="mn-speakers">
           {mn.speakers.map((s) => (
-            <button key={s.id} type="button" className={`pill${s.memberId ? '' : ' pill--warn'}`} onClick={() => setSpeakerSheet(s)}>
+            <button key={s.id} type="button" className={`mn-speaker${s.memberId ? '' : ' mn-speaker--empty'}`} onClick={() => setSpeakerSheet(s)}>
               {s.speakerKey} → {s.memberId ? nameOf(members.data, s.memberId) : '?'}
             </button>
           ))}
         </div>
-        <p className="muted small" style={{ marginBottom: 0 }}>
+        <p className="mn-hint">
           에이전트가 발언 내용(“내가 API 명세 쓸게”, 이름 부르기)과 참석자로 추측해 채워둬요. 확신이 없으면 ?로 남기니 눌러서 정해주세요. 정하면 할 일 담당자에도 반영돼요.
         </p>
         {unmapped && <span className="sr-only">정하지 않은 화자가 있어요</span>}
@@ -687,18 +737,6 @@ export function Minutes({ roomId, meetingId }: { roomId: string; meetingId: stri
         </span>
         <Icon name="chevron-right" size={16} />
       </button>
-
-      {open.map((c) => (
-        <Card key={c.id} className="card--devil" title={<span className="row"><Icon name="flag" size={16} />악마의 변호인</span>} aside={<Chip tone="gray">빠르게 정해진 결정 · 회의당 1개</Chip>}>
-          <p className="small strong">“{mn.decisions.find((d) => d.id === c.decisionId)?.text}”에 질문</p>
-          <p>{c.question}</p>
-          <p className="muted small">결정을 뒤집지 않고 질문만 던져요.</p>
-          <div className="btn-row">
-            <Button variant="secondary" small onClick={() => respond.mutate({ cardId: c.id, action: 'DISMISS' })}>괜찮아요, 그대로 가요</Button>
-            <Button variant="secondary" small onClick={() => respond.mutate({ cardId: c.id, action: 'ADD_TO_AGENDA' })}>다음 회의 안건으로</Button>
-          </div>
-        </Card>
-      ))}
 
       <Sheet open={transcriptOpen} onClose={() => setTranscriptOpen(false)} title="발언 기록">
         <Transcript roomId={roomId} meetingId={meetingId} speakers={mn.speakers} members={members.data} enabled={transcriptOpen} />

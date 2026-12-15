@@ -1,0 +1,102 @@
+/* 할 일 화면 4개(6-1 배분안, 6-2 보드, 6-3 상세, 6-4 직접 추가) 전용 스타일.
+   Tasks.tsx 맨 위에서만 불러와요. global.css의 공통 규칙은 건드리지 않고,
+   `.screen .task-…`처럼 선택자를 더 구체적으로 써서 시안(Figma)에 맞게 덮어써요. */
+
+/* ── 6-1 배분안 ─────────────────────────────── */
+/* 수락/거절 버튼: 시안은 작은 버튼이 아니라 높이가 있는 큰 버튼. 수락이 넓고 거절이 좁아요. */
+.screen .task-offer__btns { margin-top: 2px; }
+.screen .task-offer__btns > :first-child { flex: 1.5; }
+.screen .task-offer__btns > :last-child { flex: 1; }
+.screen .task-offer .reason { min-width: 0; overflow-wrap: anywhere; }
+/* 카드 제목이 길어도 오른쪽 '중 · 4시간' 칩이 밀리지 않게 */
+.screen .task-offer .card__title { overflow-wrap: anywhere; }
+.screen .task-offer__who strong { min-width: 0; }
+/* 업무량 이름 열: 시안은 이름이 조금 더 넓게 */
+.screen .task-load .load { grid-template-columns: 44px 1fr auto; }
+
+/* ── 6-2 보드 ───────────────────────────────── */
+/* 날짜 5칸: 선택 안 된 날은 흰 카드, 선택된 날은 보라 단색(흰 글씨) */
+.screen .task-days { gap: 8px; }
+.screen .task-days .days__item { background: #fff; box-shadow: var(--shadow-card); border-radius: 14px; padding: 9px 0 8px; gap: 2px; color: var(--c-ink); }
+.screen .task-days .days__item .small { font-size: 12px; }
+.screen .task-days .days__item strong { font-size: 20px; }
+.screen .task-days .days__item--on { background: var(--c-primary); color: #fff; box-shadow: 0 6px 16px rgba(95, 51, 225, 0.3); }
+.screen .task-days .days__item--on strong { color: #fff; }
+
+/* 필터 칩: 선택=보라 단색+흰 글씨, 비선택=연보라 배경(테두리 없음) */
+.screen .task-filters { padding-top: 4px; padding-bottom: 4px; }
+.screen .task-filter { border-color: transparent; background: var(--c-primary-soft); color: var(--c-primary); font-weight: 700; height: 36px; }
+.screen .task-filter--on { background: var(--c-primary); color: #fff; }
+
+/* 카드: 왼쪽 색 띠/흐림 없이 흰 카드. 위=출처+아바타, 가운데=제목, 아래=마감+상태 칩 */
+.screen .task-row { gap: 6px; border-left: 0; opacity: 1; padding: 14px 16px; min-width: 0; }
+.task-row__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.task-row__origin { flex: 1; min-width: 0; font-size: 12px; color: var(--c-sub); }
+.task-row__title { display: block; min-width: 0; font-size: 16px; font-weight: 800; }
+.task-row__meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; }
+.task-row__due { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--c-sub); }
+.task-row__due svg { color: var(--c-primary); flex-shrink: 0; }
+
+/* 상태 칩(카드와 상세 공용): 지연=분홍, 진행 중=주황, 할 일=연하늘, 완료=연보라 */
+.task-status { display: inline-flex; align-items: center; padding: 4px 9px; border-radius: 6px; font-size: 12px; font-weight: 800; line-height: 16px; white-space: nowrap; flex-shrink: 0; }
+.task-status--late { background: var(--c-danger-bg); color: var(--c-danger); }
+.task-status--in_progress { background: var(--c-orange-bg); color: var(--c-orange); }
+.task-status--todo { background: var(--c-blue-bg); color: var(--c-blue); }
+.task-status--done { background: var(--c-primary-soft); color: var(--c-primary-dark); }
+.task-status--origin { background: #ebe9f1; color: var(--c-sub); }
+
+/* ── 6-3 상세 ───────────────────────────────── */
+.task-badges { gap: 6px; flex-wrap: wrap; }
+.screen .task-title { margin: 2px 0 4px; font-size: 22px; overflow-wrap: anywhere; }
+/* 담당·마감·크기: 값이 라벨보다 크고 굵게 */
+.screen .task-facts { padding: 16px 18px; }
+.screen .task-facts > div { min-width: 0; gap: 4px; }
+.screen .task-facts strong { font-size: 14px; overflow-wrap: anywhere; }
+/* 연결된 평가 항목: 아이콘 타일 + 두 줄 글 */
+.screen .task-rubric { display: flex; align-items: center; gap: 14px; padding: 12px 16px; min-width: 0; }
+.task-rubric__text { min-width: 0; flex: 1; gap: 2px; }
+.task-rubric__text strong { font-size: 15px; }
+.task-tile { width: 36px; height: 36px; border-radius: 10px; background: var(--c-primary-soft); color: var(--c-primary); display: grid; place-items: center; flex-shrink: 0; }
+.task-tile--pink { background: var(--c-danger-bg); color: var(--c-danger); }
+/* 세부 단계 카드 */
+.screen .task-steps .card__title { font-size: 16px; font-weight: 800; }
+.screen .task-steps__count { color: var(--c-primary); font-weight: 800; }
+.screen .task-steps .check-item { padding: 10px 0; font-size: 15px; min-width: 0; }
+.screen .task-steps .check-item > .grow { min-width: 0; overflow-wrap: anywhere; }
+.screen .task-steps .check-box { border-radius: 7px; border-width: 2px; width: 24px; height: 24px; }
+.screen .task-steps .link-btn { margin-top: 8px; font-size: 14px; }
+/* 팔로업 기록: 카드 없이 제목 + 타임라인 점 */
+.task-section-title { font-size: 18px; font-weight: 800; margin: 6px 0 12px; }
+.screen .task-log .log { gap: 14px; }
+.screen .task-log .log li { position: relative; padding-left: 20px; border-left: 2px solid var(--c-line); margin-left: 5px; min-width: 0; }
+.screen .task-log .log li::before { content: ''; position: absolute; left: -7px; top: 3px; width: 12px; height: 12px; border-radius: 50%; background: var(--c-primary); }
+.screen .task-log li.log__member::before { background: #ff9a4d; }
+.screen .task-log .log li .small { overflow-wrap: anywhere; }
+/* 하단 버튼: '재배분 요청'은 연보라 좁은 버튼, 오른쪽 '남은 단계 모두 완료'가 넓은 보라 버튼 */
+.screen .task-footer > :first-child { flex: 0 0 34%; background: var(--c-primary-soft); color: var(--c-primary); border-color: transparent; }
+.screen .task-footer > :last-child { flex: 1; }
+
+/* ── 6-4 직접 추가 ─────────────────────────── */
+.screen .task-box { display: flex; flex-direction: column; gap: 4px; padding: 12px 16px; min-width: 0; }
+.task-box__label { font-size: 12px; font-weight: 400; color: var(--c-sub); line-height: 1.4; }
+.task-box__input { border: 0; outline: 0; background: transparent; padding: 0; width: 100%; min-width: 0; font: inherit; font-size: 16px; font-weight: 700; color: var(--c-ink); }
+.task-newsteps__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 6px; }
+.task-newsteps__head .task-box__label { flex: 1; min-width: 0; }
+.task-ai-btn { border: 0; border-radius: 8px; background: var(--c-primary-soft); color: var(--c-primary); font-size: 12px; font-weight: 800; padding: 6px 10px; white-space: nowrap; cursor: pointer; flex-shrink: 0; }
+.task-ai-btn:disabled { opacity: 0.5; cursor: default; }
+.screen .task-newsteps .step-edit { gap: 2px; }
+.screen .task-newsteps .step-edit li { grid-template-columns: 22px 1fr 32px; gap: 10px; min-width: 0; }
+.screen .task-newsteps .check-box { border-radius: 6px; border-width: 1.5px; }
+.task-step-input { border: 0; outline: 0; background: transparent; width: 100%; min-width: 0; height: 32px; font: inherit; font-size: 15px; color: var(--c-ink); text-overflow: ellipsis; }
+.task-add-step { align-self: flex-start; margin-top: 4px; }
+/* 담당자·마감일·평가 항목: 아이콘 타일 + 라벨/값 + 화살표. 투명 select/date가 카드 전체를 덮어요. */
+.screen .task-pick { position: relative; display: flex; align-items: center; gap: 14px; padding: 14px 16px; min-width: 0; cursor: pointer; }
+.task-pick__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.task-pick__text strong { font-size: 16px; }
+.task-pick__chev { color: var(--c-ink); flex-shrink: 0; }
+.task-pick__native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; cursor: pointer; font-size: 16px; }
+
+/* 6-1 배분 사유 상자는 시안에서 글자가 더 작고 상자가 얇아요 */
+.screen .task-offer .reason { font-size: 12.5px; padding: 9px 12px; margin: 6px 0 10px; }
+.screen .task-load .load { gap: 8px; }
+.screen .task-load .list { gap: 10px; }

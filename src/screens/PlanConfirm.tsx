@@ -6,6 +6,7 @@ import type * as T from '../api/types';
 import { extras, useAssignment, useConfirmAssignmentAndPlan, usePlan } from '../data/hooks';
 import { formatDayWithWeekday, formatShortDay, toDateInput, fromDateInput } from '../lib/date';
 import { navigate } from '../router';
+import { OnbMark } from './Onboarding';
 
 /**
  * 3-7 계획 확인·수정
@@ -88,7 +89,7 @@ function PlanForm({ roomId, assignment, plan }: { roomId: string; assignment: T.
 
   return (
     <Screen
-      title="계획 확인·수정"
+      title="이렇게 읽었어요"
       back={`/rooms/${roomId}/assignment/upload`}
       footer={
         <Button onClick={submit} disabled={midNeedsCheck || confirm.isPending || !draft.title || !draft.deadlineAt}>
@@ -96,6 +97,7 @@ function PlanForm({ roomId, assignment, plan }: { roomId: string; assignment: T.
         </Button>
       }
     >
+      <OnbMark id="3-7" />
       {midNeedsCheck && (
         <Notice title="중간 마감 날짜를 확실히 읽지 못했어요">
           {draft.mid

@@ -1,0 +1,286 @@
+/*
+ * 시작·시간표·방 화면(시안 1-1 ~ 3-7)을 Figma 시안(375px)에 맞추기 위한 덮어쓰기 스타일이에요.
+ *
+ * 왜 따로 두나요?
+ * - global.css는 모든 화면이 함께 쓰는 공통 파일이라, 여기서만 필요한 모양은 이 파일에서 "더 구체적인 선택자"로 덮어써요.
+ * - 화면 파일(Onboarding / ProfileSetup / Rooms / PlanConfirm)이 맨 위에서 이 파일을 불러와요.
+ *
+ * 범위를 좁히는 방법
+ * - 각 화면이 `<OnbMark id="1-2" />`(보이지 않는 <i class="onb" data-s="1-2">)를 넣어 두어요.
+ * - 그래서 모든 규칙은 `.screen:has(.onb)` 또는 `.screen:has([data-s="…"])`로 시작하고,
+ *   다른 화면(할 일·회의·에이전트 등)에는 영향을 주지 않아요.
+ *
+ * 측정 기준(시안 PNG 375×812): 제목 중심 y=42, 진행 막대 y=72, 첫 카드 상단 y=92(막대가 있을 때)/78(없을 때),
+ * 아래 버튼 하단은 화면 바닥에서 약 38px 위예요.
+ */
+
+/* ───────── 공통 틀: 시안은 제목이 상태 표시줄 높이만큼 아래에 있고, 하단 버튼이 바닥에서 더 떨어져 있어요 ───────── */
+/* 헤더 높이(64px)와 진행 막대 위치(y=72)는 그대로 두고, 안쪽 글자·버튼만 위에 20px 여백을 둬서 아래로 내려요. */
+.screen:has(.onb) > .header { padding-top: 20px; box-sizing: border-box; }
+/* 진행 막대(.steps) 아래 첫 카드: 막대가 있으면 y=92, 없으면 y=78에서 시작해요. */
+.screen:has(.onb) > .header ~ .screen__body { padding-top: 14px; }
+.screen:has(.onb) > .steps ~ .screen__body { padding-top: 18px; }
+.screen:has(.onb) > .screen__footer { padding-bottom: calc(38px + env(safe-area-inset-bottom)); }
+/* 화면마다 다른 배경 얼룩(blob)은 크게·부드럽게 */
+.screen:has(.onb) > .blob { filter: blur(10px); opacity: 0.65; }
+
+/* ───────── 1-1 카카오 로그인 ───────── */
+.screen:has(.login) > .blob--a,
+.screen:has(.login) > .blob--b { display: none; } /* 시안의 얼룩 3개는 .login 안에서 직접 그려요 */
+.login { padding-top: 82px; gap: 8px; } /* 제목 첫 줄 중심이 y=106 */
+.login__title { font-size: 24px; line-height: 32px; }
+.login__desc { line-height: 23px; }
+.login .blob { filter: blur(10px); opacity: 1; }
+.login .blob--tr { width: 110px; height: 110px; right: 0; top: 32px; background: #ebe5ff; }
+.login .blob--ml { width: 90px; height: 90px; left: -25px; top: 282px; background: #ffe4f1; }
+.login .blob--br { width: 110px; height: 110px; right: 10px; top: 537px; background: #d8f5e8; }
+.login__art { min-height: 0; }
+/* 미리보기 카드: 240×176 흰 카드 안에 [A 분홍 네모 + 회색 막대 2개] → 보라 말풍선 → 겹친 동그라미 3개 */
+.login .login-preview { width: 240px; padding: 27px 17px 17px; gap: 0; border-radius: 20px; }
+.login-preview__row { display: flex; align-items: flex-start; gap: 8px; }
+.lp-ai { width: 34px; height: 34px; border-radius: 10px; background: #ffe4f1; color: #a0235f; display: grid; place-items: center; font-size: 14px; font-weight: 800; flex-shrink: 0; }
+.login .login-preview__lines { gap: 0; margin-top: -2px; }
+.login .login-preview__lines i { height: 10px; border-radius: 5px; background: #e8e6ef; }
+.login .login-preview__lines i:first-child { height: 16px; }
+.login .login-preview__bubble { position: relative; display: block; width: 201px; height: 59px; margin-left: 3px; padding: 0; border-radius: 14px; background: #5f33e1; }
+.login .login-preview__bubble i { position: absolute; display: block; }
+.login .login-preview__bubble i:nth-child(1) { left: 13px; top: 20px; width: 70px; height: 10px; border-radius: 4px; background: #b39cf0; }
+.login .login-preview__bubble i:nth-child(2) { left: 14px; top: 28px; width: 131px; height: 18px; border-radius: 5px; background: #fff; }
+.lp-dots { display: flex; margin: 10px 0 0 7px; }
+.login .lp-dots i { width: 28px; height: 28px; border-radius: 50%; box-shadow: 0 0 0 2px #fff; }
+.login .lp-dots i + i { margin-left: -6px; }
+.login .lp-dots i:nth-child(1) { background: #5f33e1; }
+.login .lp-dots i:nth-child(2) { background: #2aa37a; }
+.login .lp-dots i:nth-child(3) { background: #f478b8; }
+/* 하단: 버튼 54px, 약관 문구는 버튼 아래 16px */
+.screen:has(.login) .btn--kakao { height: 54px; }
+.screen:has(.login) > .screen__footer { padding-bottom: calc(42px + env(safe-area-inset-bottom)); }
+.screen:has(.login) .screen__footer p { font-size: 12px; line-height: 18px; }
+
+/* ───────── 1-2 프로필 설정 ───────── */
+.screen:has([data-s="1-2"]) > .blob--a { width: 110px; height: 110px; right: -40px; top: 160px; background: #ffd9bd; }
+.screen:has([data-s="1-2"]) > .blob--b { width: 100px; height: 100px; left: -50px; top: 510px; background: #e4dcff; }
+/* 닉네임 카드: 작은 라벨 + 굵은 이름, 오른쪽에 "카카오 기본값" 칩 */
+.pf-nick { position: relative; display: flex; flex-direction: column; gap: 2px; padding: 10px 16px 8px; }
+.pf-nick__label { font-size: 12px; line-height: 16px; color: var(--c-sub); white-space: nowrap; }
+.pf-nick__input { width: 100%; height: 22px; padding: 0; border: 0; border-radius: 0; background: transparent; font: inherit; font-size: 15px; font-weight: 700; color: var(--c-ink); outline: none; }
+.pf-nick__input:focus { box-shadow: 0 1px 0 var(--c-primary); }
+.pf-nick__input[aria-invalid='true'] { box-shadow: 0 1px 0 var(--c-danger); }
+.pf-nick__chip { position: absolute; right: 10px; top: 18px; display: flex; align-items: center; height: 22px; padding: 0 10px; border-radius: 8px; background: #eee9ff; color: #5f33e1; font-size: 11px; font-weight: 700; }
+.pf-nick .nickname-help { margin-top: 6px; }
+/* 할 줄 아는 것: 제목·설명은 카드 밖 */
+.pf-skills { display: flex; flex-direction: column; margin-top: 22px; }
+.pf-skills__title { font-size: 14.5px; line-height: 22px; font-weight: 700; }
+.pf-skills__desc { font-size: 12px; line-height: 18px; color: var(--c-sub); }
+.pf-tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; padding: 12px 14px; }
+.pf-tags .tag { padding: 0 8px 0 10px; color: #5f33e1; font-weight: 600; }
+.pf-add { height: 28px; padding: 0 4px; border: 0; background: transparent; font-size: 12px; color: var(--c-sub); cursor: pointer; }
+.pf-reco { margin: 1px 0 -1px; font-size: 12px; line-height: 16px; color: var(--c-sub); }
+.pf-reco-list { gap: 8px; }
+.pf-reco-list .pill { color: var(--c-ink); }
+/* 알림 카드: 아이콘은 둥근 네모(34px) */
+.screen:has([data-s="1-2"]) .notify { margin-top: 19px; padding: 14px 16px; }
+.screen:has([data-s="1-2"]) .notify__icon { width: 34px; height: 34px; border-radius: 10px; }
+.screen:has([data-s="1-2"]) .notify__text strong { font-size: 15px; line-height: 20px; }
+.pf-note { margin-top: 2px; padding-left: 4px; font-size: 12px; line-height: 16px; color: var(--c-sub); }
+
+/* ───────── 2-1 시간표 업로드 (남은 차이: 파일 이름이 잘리지 않게) ───────── */
+.screen:has([data-s="2-1"]) > .blob--a { width: 110px; height: 110px; right: -50px; top: 330px; background: #ffd9ec; }
+.screen:has([data-s="2-1"]) .upload-card__info strong { font-size: 13px; font-weight: 700; color: var(--c-ink); overflow: visible; text-overflow: clip; white-space: normal; word-break: break-all; }
+
+/* ───────── 2-5 수업 외 일정 추가 ───────── */
+.screen:has([data-s="2-5"]) > .screen__body { gap: 13px; }
+.screen:has([data-s="2-5"]) > .blob--a { width: 110px; height: 110px; right: -50px; top: 200px; background: #ffe0c8; }
+.screen:has([data-s="2-5"]) > .blob--b { width: 110px; height: 110px; left: -50px; top: 470px; background: #d9ecff; }
+.sc-card { position: relative; display: flex; flex-direction: column; justify-content: center; gap: 2px; min-height: 58px; padding: 10px 16px; border-radius: 16px; background: #fff; box-shadow: var(--shadow-card); }
+.sc-card--icon { flex-direction: row; align-items: center; gap: 12px; min-height: 59px; padding: 12px 16px; }
+.sc-card__icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #eee9ff; color: #5f33e1; flex-shrink: 0; }
+.sc-card__icon--pink { background: #ffe4f2; color: #9c1e66; }
+.sc-card__body { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.sc-card__label { font-size: 11px; line-height: 16px; color: var(--c-sub); }
+.sc-card__value { font-size: 15px; line-height: 20px; font-weight: 700; }
+.sc-card__value--sm { font-size: 13px; line-height: 18px; }
+.sc-card__input { width: 100%; height: 22px; padding: 0; border: 0; background: transparent; font: inherit; font-size: 15px; font-weight: 700; color: var(--c-ink); outline: none; }
+/* 값을 고르는 기본 입력(select·date·time)은 투명하게 카드 전체에 덮어요 */
+.sc-card__native { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; border: 0; opacity: 0; cursor: pointer; }
+.sc-card--error { box-shadow: inset 0 0 0 1.5px var(--c-danger), var(--shadow-card); }
+.sc-group { display: flex; flex-direction: column; gap: 8px; }
+.sc-group__label { padding-left: 4px; font-size: 11px; line-height: 16px; color: var(--c-sub); }
+.sc-times { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; }
+.screen:has([data-s="2-5"]) .segmented { padding: 4px; border-radius: 14px; }
+.screen:has([data-s="2-5"]) .segmented__item { height: 34px; border-radius: 11px; }
+.screen:has([data-s="2-5"]) .notice--info { padding: 14px 16px; border-radius: 14px; background: #eee9ff; color: #4720b8; }
+.screen:has([data-s="2-5"]) .notice--info .notice__text { font-size: 12px; line-height: 18px; }
+.screen:has([data-s="2-5"]) .notice--info .notice__text span { color: #4720b8; opacity: 1; }
+
+/* ───────── 3-1 홈 ───────── */
+.screen:has([data-s="3-1"]) > .blob--a { width: 110px; height: 110px; right: -45px; top: 380px; background: #ffd9bd; }
+.screen:has([data-s="3-1"]) > .blob--b { width: 100px; height: 100px; left: -50px; top: 540px; background: #ccf0e0; }
+.home-head { margin-bottom: 9px; }
+.home-head .icon-btn { color: var(--c-ink); }
+/* 섹션 제목: 18px 굵게, 개수는 제목 바로 옆 연보라 동그라미 */
+.screen:has(.home-head) .section-label { justify-content: flex-start; gap: 8px; margin: 15px 0 0; font-size: 18px; line-height: 24px; }
+.screen:has(.home-head) .h-scroll + .section-label { margin-top: 16px; }
+.screen:has(.home-head) .section-label .chip { min-width: 20px; height: 20px; padding: 0 6px; justify-content: center; border-radius: 10px; background: #eee9ff; color: #5f33e1; font-size: 11px; line-height: 18px; }
+/* 다가오는 회의 카드: 파스텔 배경(파랑·주황 순환), 그림자 없음 */
+.screen:has(.home-head) .h-scroll { gap: 12px; padding: 1px var(--pad-x) 0; }
+.screen:has(.home-head) .meeting-mini { flex: 0 0 200px; height: 124px; gap: 0; padding: 14px; border-radius: 16px; box-shadow: none; align-items: stretch; }
+.meeting-mini--0 { background: #e3f2ff; }
+.meeting-mini--1 { background: #ffe6d4; }
+.meeting-mini__top { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 24px; }
+.meeting-mini__name { min-width: 0; font-size: 12px; color: #55535f; }
+.meeting-mini__dot { width: 24px; height: 24px; border-radius: 6px; background: #ffe4f2; flex-shrink: 0; } /* 시안의 작은 사각형 */
+.meeting-mini--1 .meeting-mini__dot { background: rgba(255, 255, 255, 0.55); }
+.meeting-mini__when { margin-top: 8px; font-size: 15px; line-height: 21px; font-weight: 700; }
+.meeting-mini__where { font-size: 15px; line-height: 21px; font-weight: 700; }
+.meeting-mini__badge { margin-top: 6px; font-size: 11px; line-height: 16px; font-weight: 700; color: #0f60b8; }
+.meeting-mini--1 .meeting-mini__badge { color: #8a3d08; }
+
+/* ───────── 3-2 방 만들기 ───────── */
+.screen:has([data-s="3-2"]) > .blob--a { width: 100px; height: 100px; right: -50px; top: 200px; background: #d9ecff; }
+.screen:has([data-s="3-2"]) > .blob--b { width: 120px; height: 120px; left: -50px; top: 515px; background: #ffd0e6; }
+.screen:has([data-s="3-2"]) .upload-promo { gap: 12px; padding: 14px 16px 8px; }
+.screen:has([data-s="3-2"]) .upload-promo__icon { flex: 0 0 34px; width: 34px; height: 34px; }
+.screen:has([data-s="3-2"]) .upload-promo__body { gap: 0; }
+.screen:has([data-s="3-2"]) .upload-promo__body strong { font-size: 14px; line-height: 20px; }
+.screen:has([data-s="3-2"]) .upload-promo__body p { font-size: 11px; line-height: 16px; }
+.screen:has([data-s="3-2"]) .upload-promo__btn { height: 26px; margin-top: 8px; }
+
+/* ───────── 3-3 팀원 초대 ───────── */
+.screen:has([data-s="3-3"]) > .blob--a { width: 100px; height: 100px; right: -45px; top: 60px; background: #ffd0e6; }
+.screen:has([data-s="3-3"]) > .blob--b { width: 110px; height: 110px; right: 0; left: auto; top: 590px; background: #cdf1e0; }
+.screen:has([data-s="3-3"]) .card.stack:has(.invite-qr) { padding: 24px 16px 19px; }
+/* 링크: 회색 상자와 보라 "복사" 버튼이 따로 놓여요(둘 다 높이 45px) */
+.screen:has([data-s="3-3"]) .invite-link { gap: 9px; padding: 0; background: transparent; }
+.screen:has([data-s="3-3"]) .invite-link .ellipsis { flex: 1; height: 45px; padding: 0 14px; line-height: 45px; border-radius: var(--r-field); background: var(--c-surface); font-size: 13px; font-weight: 400; }
+.screen:has([data-s="3-3"]) .invite-link .btn { width: 58px; height: 45px; padding: 0; border-radius: 12px; font-size: 13px; }
+.screen:has([data-s="3-3"]) .card.stack:has(.invite-qr) > .muted { margin-top: 5px; }
+/* 참여한 팀원: 제목이 카드 안, 구분선 없이 12px 간격 */
+.inv-members { margin-top: 5px; padding: 16px 16px 16px; }
+.inv-members__head { display: flex; align-items: center; justify-content: space-between; height: 20px; margin-bottom: 10px; }
+.inv-members__head h2 { font-size: 15px; font-weight: 700; }
+.inv-members__head .num { font-size: 12px; color: var(--c-sub); }
+.inv-members .list--divided > li + li { margin-top: 12px; padding-top: 0; border-top: 0; }
+.inv-members .row strong { font-size: 14px; font-weight: 500; }
+.inv-members .row .muted { font-size: 11px; }
+.inv-members .avatar { color: #fff; }
+.inv-members li:nth-child(1) .avatar { background: #5f33e1; }
+.inv-members li:nth-child(2) .avatar { background: #2aa37a; }
+.inv-members li:nth-child(3) .avatar { background: #f478b8; }
+.inv-members .chip { height: 24px; padding: 0 10px; border-radius: 8px; font-size: 11px; font-weight: 700; }
+.inv-members .chip--ok { background: #ddf6ec; color: #176446; }
+.inv-members .chip--warn { background: #ffe6d4; color: #8a3d08; }
+
+/* ───────── 3-4 초대 링크로 입장 ───────── */
+.screen:has([data-s="3-4"]) > .blob--a { width: 130px; height: 130px; right: 20px; top: -25px; background: #ffd0e6; }
+.screen:has([data-s="3-4"]) > .blob--b { width: 110px; height: 110px; left: -55px; top: 130px; background: #e4dcff; }
+.screen:has([data-s="3-4"]) .invite-hero { gap: 0; padding-bottom: 14px; }
+.screen:has([data-s="3-4"]) .invite-hero > .muted:nth-child(2) { margin-top: 9px; font-size: 13px; line-height: 18px; }
+.screen:has([data-s="3-4"]) .invite-hero__title { margin-top: 14px; font-size: 22px; line-height: 30px; }
+.invite-hero__sub { display: block; font-size: 13px; line-height: 19px; color: var(--c-sub); }
+.invite-hero__title + .invite-hero__sub { margin-top: 11px; }
+.screen:has([data-s="3-4"]) .invite-hero > .row { margin-top: 15px; }
+.screen:has([data-s="3-4"]) .icon-circle { display: none; } /* 시안의 시간표 공유 카드는 아이콘이 없어요 */
+.screen:has([data-s="3-4"]) .card .grow strong { font-size: 16px; }
+/* 동의 카드: 흰 카드 + 문서 아이콘 모양의 체크칸(누르면 보라로 채워져요). 기능은 그대로 체크박스예요. */
+.screen:has([data-s="3-4"]) .check-row.card { margin-top: 14px; align-items: center; gap: 12px; padding: 14px 16px; background: #fff; box-shadow: var(--shadow-card); }
+.screen:has([data-s="3-4"]) .check-row .small { font-size: 12px; line-height: 18px; color: var(--c-ink); }
+.screen:has([data-s="3-4"]) .check-row input {
+  appearance: none; -webkit-appearance: none; width: 34px; height: 34px; border-radius: 10px; cursor: pointer;
+  background: #eee9ff url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235f33e1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'><path d='M14 3H6a2 2 0 00-2 2v14a2 2 0 002 2h12a2 2 0 002-2V9zM14 3v6h6M8 13h8M8 17h5'/></svg>") center / 18px no-repeat;
+}
+.screen:has([data-s="3-4"]) .check-row input:checked {
+  background: #5f33e1 url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'><path d='M20 6L9 17l-5-5'/></svg>") center / 18px no-repeat;
+}
+.screen:has([data-s="3-4"]) .check-row input:focus-visible { outline: 2px solid #5f33e1; outline-offset: 2px; }
+.screen:has([data-s="3-4"]) .tip-card { margin-top: 3px; padding: 16px; }
+.screen:has([data-s="3-4"]) .tip-card__text strong { font-size: 13px; line-height: 19px; }
+.screen:has([data-s="3-4"]) .tip-card__text span { font-size: 11px; line-height: 16px; }
+
+/* ───────── 3-5 방 홈 ───────── */
+.screen:has([data-s="3-5"]) > .blob--a { width: 110px; height: 110px; right: -45px; top: 390px; background: #ffd9bd; }
+.screen:has([data-s="3-5"]) > .blob--b { width: 100px; height: 100px; left: -45px; top: -30px; background: #ffd0e6; }
+/* 헤더: 이름(18px) + 마감 줄(12px) 두 줄. 두 줄이라 한 줄 제목(중심 42)보다 조금 위(중심 40)에 놓여요. */
+.screen:has([data-s="3-5"]) > .header { padding-top: 17px; }
+.screen:has([data-s="3-5"]) > .header ~ .screen__body { padding-top: 6px; }
+.rh-title { display: block; font-size: 18px; line-height: 24px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; }
+.rh-sub { display: block; font-size: 12px; line-height: 16px; font-weight: 400; color: var(--c-sub); }
+.screen:has([data-s="3-5"]) .header__right .icon-btn { color: var(--c-ink); }
+/* 다음 회의 카드: 단색 보라, 장소에 핀 아이콘 없음 */
+.rh-hero { gap: 0; margin-top: 8px; padding: 18px 20px 19px; border-radius: 22px; background: #5f33e1; box-shadow: 0 12px 24px rgba(95, 51, 225, 0.22); }
+.rh-hero .card__head { align-items: center; height: 22px; margin-bottom: 9px; }
+.rh-hero .hero__label { font-size: 13px; font-weight: 400; opacity: 0.92; }
+.rh-hero .chip { height: 22px; padding: 0 10px; border: 0; border-radius: 8px; background: rgba(255, 255, 255, 0.2); color: #fff; font-size: 12px; line-height: 22px; }
+.rh-hero .hero__body { gap: 0; }
+.rh-hero .hero__text { font-size: 22px; line-height: 28px; font-weight: 700; }
+.rh-hero__where { margin-top: 6px; font-size: 14px; line-height: 20px; opacity: 0.92; }
+/* 다음 마일스톤: 흰 카드, 아이콘은 연보라 둥근 네모, D-day는 주황 칩 */
+.rh-ms { padding: 8px 16px; border-radius: 16px; }
+.rh-ms__icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: #eee9ff; color: #5f33e1; flex-shrink: 0; }
+.rh-ms strong { font-size: 13px; line-height: 18px; }
+.rh-ms .muted { font-size: 11px; line-height: 16px; }
+.rh-ms__due { display: inline-flex; align-items: center; height: 22px; padding: 0 12px; border-radius: 8px; background: #ffe6d4; color: #8a3d08; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+/* 섹션 제목(18px)은 카드 밖, 링크는 오른쪽 끝 */
+.rh-sec { display: flex; align-items: center; justify-content: space-between; margin: 14px 0 2px; }
+.rh-sec h2 { font-size: 18px; line-height: 24px; font-weight: 700; }
+.rh-sec__link { font-size: 12px; font-weight: 700; color: #5f33e1; text-decoration: none; }
+.rh-stats { padding: 13px 16px; }
+.rh-stats .stats strong { font-size: 18px; line-height: 24px; font-weight: 700; }
+.rh-stats .stats > div { font-size: 12px; line-height: 16px; }
+.rh-heat { padding: 14px 16px; }
+/* 에이전트 알림: 흰 카드 + 검은 AI 네모 + 분홍 점 */
+.rh-alert { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 61px; margin-top: 6px; padding: 14px; border: 0; border-radius: 16px; background: #fff; box-shadow: var(--shadow-card); text-align: left; font: inherit; font-size: 13px; line-height: 18px; font-weight: 500; color: var(--c-ink); cursor: pointer; }
+.rh-alert__ai { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: #24252c; color: #fff; font-size: 12px; font-weight: 700; flex-shrink: 0; }
+.rh-alert__dot { width: 8px; height: 8px; border-radius: 50%; background: #f478b8; flex-shrink: 0; }
+/* 제출 전 점검 진입: 연보라 얇은 띠 */
+.rh-ready { display: flex; align-items: center; gap: 10px; min-height: 32px; margin-top: -3px; padding: 6px 14px; border-radius: 12px; background: #eee9ff; color: #5f33e1; font-size: 12px; line-height: 18px; font-weight: 700; text-decoration: none; }
+
+/* ───────── 3-6 과제 안내문 올리기 ───────── */
+.screen:has([data-s="3-6"]) > .blob--a { width: 110px; height: 110px; right: -45px; top: 110px; background: #e4dcff; }
+.screen:has([data-s="3-6"]) > .blob--b { width: 130px; height: 130px; left: -55px; top: 500px; background: #ffd0e6; }
+.screen:has([data-s="3-6"]) .lead { margin-bottom: 11px; font-size: 13px; line-height: 18px; color: var(--c-sub); }
+/* 점선 상자 하나가 "파일 고르기", 안의 흰 알약이 "텍스트로 붙여넣기" */
+.as-drop { display: flex; flex-direction: column; align-items: center; height: 142px; padding: 26px 0 8px; border: 2px dashed #7c58e6; border-radius: 18px; background: #f1edff; color: #5f33e1; cursor: pointer; box-sizing: border-box; }
+.as-drop strong { margin-top: 15px; font-size: 14px; line-height: 20px; color: #5f33e1; }
+.as-drop > span { margin-top: 5px; font-size: 11px; line-height: 16px; color: var(--c-sub); }
+.as-drop__paste { margin-top: 4px; height: 22px; padding: 0 22px; border: 0; border-radius: 11px; background: #fff; color: #5f33e1; font-size: 10px; font-weight: 700; cursor: pointer; }
+.as-files { display: flex; flex-direction: column; gap: 12px; margin: 7px 0 0; padding: 0; list-style: none; }
+.as-file { display: flex; align-items: center; gap: 12px; min-height: 62px; padding: 14px 16px; border-radius: 16px; background: #fff; box-shadow: var(--shadow-card); }
+.as-file__icon { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: #eee9ff; color: #5f33e1; flex-shrink: 0; }
+.as-file__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.as-file__text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; line-height: 20px; }
+.as-file__text span { font-size: 11px; line-height: 16px; color: var(--c-sub); }
+.as-file__chip { display: inline-flex; align-items: center; height: 22px; padding: 0 12px; border-radius: 8px; font-size: 11px; font-weight: 700; flex-shrink: 0; }
+.as-file__chip--ok { background: #ddf6ec; color: #0f7a52; }
+.as-file__chip--opt { background: #eee9ff; color: #5f33e1; }
+.as-file__x { display: grid; place-items: center; width: 24px; height: 24px; margin-right: -10px; border: 0; background: transparent; color: var(--c-mute); cursor: pointer; flex-shrink: 0; }
+.screen:has([data-s="3-6"]) .notice--orange { align-items: center; margin-top: 10px; padding: 14px 16px; border-radius: 14px; background: #ffe6d4; color: #8a3d08; }
+.screen:has([data-s="3-6"]) .notice--orange .notice__text { font-size: 12px; line-height: 18px; }
+.screen:has([data-s="3-6"]) .notice--orange .notice__text span { color: #7a3a08; opacity: 1; }
+
+/* ───────── 3-7 계획 확인·수정 ───────── */
+.screen:has([data-s="3-7"]) > .blob--a { width: 100px; height: 100px; right: -50px; top: 230px; background: #e4dcff; }
+.screen:has([data-s="3-7"]) > .blob--b { width: 110px; height: 110px; left: -55px; top: 520px; background: #cdf1e0; }
+.screen:has([data-s="3-7"]) .notice--warn { align-items: center; padding: 12px 16px; border-radius: 16px; background: #ffe6d4; color: #8a3d08; }
+.screen:has([data-s="3-7"]) .notice--warn .notice__text strong { font-size: 13px; line-height: 18px; }
+.screen:has([data-s="3-7"]) .notice--warn .notice__text { font-size: 12px; line-height: 17px; }
+.screen:has([data-s="3-7"]) .notice--warn .notice__text span { color: #8a3d08; opacity: 1; }
+.screen:has([data-s="3-7"]) .info-card { padding: 6px 16px; }
+.screen:has([data-s="3-7"]) .info-row { grid-template-columns: 84px 1fr 28px; min-height: 33px; padding: 5px 0; }
+.screen:has([data-s="3-7"]) .info-row + .info-row { border-top: 0; }
+.screen:has([data-s="3-7"]) .info-row__label { font-size: 12px; line-height: 16px; color: var(--c-sub); }
+.screen:has([data-s="3-7"]) .info-row__value { font-size: 13px; line-height: 18px; gap: 4px; }
+.screen:has([data-s="3-7"]) .info-row .icon-btn { color: var(--c-sub); }
+.screen:has([data-s="3-7"]) .info-row--highlight { background: #fff4d6; border-radius: 10px; }
+.screen:has([data-s="3-7"]) .chip--outline { height: 22px; padding: 0 10px; border-color: transparent; border-radius: 8px; background: #eee9ff; color: #5f33e1; font-size: 11px; line-height: 22px; }
+.screen:has([data-s="3-7"]) .card__aside .chip--primary { height: 22px; border-radius: 8px; background: #fff1c4; color: #7a5a00; }
+.screen:has([data-s="3-7"]) .score-list { gap: 0; }
+.screen:has([data-s="3-7"]) .score-list li { min-height: 28px; padding: 4px 0; border-bottom: 1px solid #efedf4; }
+.screen:has([data-s="3-7"]) .score-list li:last-child { border-bottom: 0; }
+.screen:has([data-s="3-7"]) .score-list__pt { font-size: 14px; color: #5f33e1; }
+.screen:has([data-s="3-7"]) .timeline { gap: 8px; }
+.screen:has([data-s="3-7"]) .timeline::before { left: 9px; border-left-color: #e6defd; }
+.screen:has([data-s="3-7"]) .timeline__item { min-height: 24px; }
+.screen:has([data-s="3-7"]) .timeline__dot { width: 12px; height: 12px; background: #e6defd; box-shadow: none; }
+.screen:has([data-s="3-7"]) .timeline__dot--fixed { background: #5f33e1; } /* 시안: 중간 마감 줄만 진한 보라 점 */
+.screen:has([data-s="3-7"]) .timeline__name { font-size: 14px; font-weight: 600; }

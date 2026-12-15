@@ -1,5 +1,7 @@
 // 6-5 에이전트 대화창 (팔로업·재배분·규칙 제안), 6-5b 판단 기록 (바텀시트), 6-6 에이전트 1:1 대화 (고충 접수·게시 전 확인)
 import { useEffect, useRef, useState } from 'react';
+// 이 화면 전용 모양(말풍선·카드·입력창·시트). 공통 global.css 규칙은 .screen 아래 선택자로 덮어써요.
+import '../styles/agent.css';
 import { Icon } from '../components/Icon';
 import { Avatar, Button, Chip, ErrorBox, Loading, Notice, Screen, Sheet } from '../components/ui';
 import { errorMessage } from '../api/client';
@@ -44,7 +46,10 @@ function Composer({ placeholder, onSend, busy }: { placeholder: string; onSend: 
     <form className="composer" onSubmit={(e) => (e.preventDefault(), send())}>
       <input className="field" value={text} placeholder={placeholder} aria-label={placeholder} onChange={(e) => setText(e.target.value)} />
       <button type="submit" className="composer__send" aria-label="보내기" disabled={busy || !text.trim()}>
-        <Icon name="chevron-right" size={20} />
+        {/* 시안의 보내기 버튼은 꺾쇠(>)가 아니라 오른쪽 화살표(→)라 공통 아이콘 대신 직접 그려요. */}
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M5 12h14M13 6l6 6-6 6" />
+        </svg>
       </button>
     </form>
   );
@@ -52,11 +57,12 @@ function Composer({ placeholder, onSend, busy }: { placeholder: string; onSend: 
 
 function AgentHeader({ title, sub }: { title: string; sub: string }) {
   return (
-    <span className="row" style={{ gap: 8 }}>
-      <Avatar name="AI" size={30} tone="ai" />
-      <span className="stack" style={{ gap: 0 }}>
+    // 시안: 검은 둥근 사각형 "AI" 아바타 + 왼쪽 정렬된 제목(큰 글씨)·부제(작은 회색 글씨).
+    <span className="agent-head">
+      <span className="agent-head__ai" aria-hidden="true">AI</span>
+      <span className="agent-head__text">
         <strong>{title}</strong>
-        <span className="muted small" style={{ fontWeight: 400 }}>{sub}</span>
+        <span>{sub}</span>
       </span>
     </span>
   );
@@ -126,25 +132,46 @@ function AgentMessage({ roomId, message: m, vote, members, onTrace }: { roomId: 
   const cast = useCastBallot(roomId);
   const target = m.kind === 'FOLLOWUP' ? members?.find((x) => m.body.startsWith(x.nickname)) : undefined;
   const label = KIND_LABEL[m.kind];
+  const chipText = `${label ?? ''}${target ? ` · ${target.nickname}님에게` : ''}`;
+  // 팔로업·일반 메시지는 카드 없이 "흰 말풍선" 하나로 보여요(시안 6-5 맨 위). 투표·규칙·회의 제안은 카드예요.
+  const plain = !vote && m.kind !== 'MEETING_PROPOSAL' && m.kind !== 'RULE_PROPOSAL' && m.kind !== 'REASSIGN_VOTE';
+  const traceLink = m.traceAvailable && (
+    <button type="button" className="agent-trace" onClick={onTrace}>
+      판단 기록 <Icon name="chevron-right" size={12} strokeWidth={2.4} />
+    </button>
+  );
+  if (plain) {
+    return (
+      <div className="agent-msg">
+        {label && <span className="agent-msg__label"><Chip tone="primary">{chipText}</Chip></span>}
+        <p className="agent-msg__bubble">{m.body}</p>
+        {traceLink}
+      </div>
+    );
+  }
   return (
     <div className="agent-msg">
-      <Avatar name="AI" size={28} tone="ai" />
       <div className="agent-msg__card card">
         <div className="row row--between">
           <span className="row" style={{ gap: 6 }}>
-            {label && <Chip tone={m.kind === 'RULE_PROPOSAL' ? 'ai' : m.kind === 'REASSIGN_VOTE' ? 'warn' : 'primary'}>{label}{target ? ` · ${target.nickname}님에게` : ''}</Chip>}
-            {m.kind === 'RULE_PROPOSAL' && <Chip tone="ok" icon="shield">검토 에이전트 통과</Chip>}
+            {label && <Chip tone={m.kind === 'REASSIGN_VOTE' ? 'warn' : 'primary'}>{chipText}</Chip>}
           </span>
-          <span className="bubble-time">{formatTime(m.createdAt)}</span>
+          {m.kind === 'RULE_PROPOSAL' && <Chip tone="ok">검토 에이전트 통과</Chip>}
+          {vote?.kind === 'REASSIGN' && (
+            <span className="agent-msg__meta">
+              {vote.options.reduce((a, o) => a + o.count, 0)} / {members ? `${members.length - 1}명` : '–'} 응답 · 오늘 {formatTime(vote.closesAt)} 마감
+            </span>
+          )}
         </div>
-        <p className="agent-msg__body">{m.body}</p>
+        {/* 회의 제안은 본문 오른쪽에 "회의 시간 찾기" 알약 버튼이 나란히 놓여요. */}
+        <div className={m.kind === 'MEETING_PROPOSAL' ? 'agent-msg__split' : undefined}>
+          <p className="agent-msg__body">{m.body}</p>
+          {m.kind === 'MEETING_PROPOSAL' && (
+            <button type="button" className="agent-pill" onClick={() => navigate(`/rooms/${roomId}/meetings/new`)}>회의 시간 찾기</button>
+          )}
+        </div>
         {vote && (
           <div className="vote">
-            {vote.kind === 'REASSIGN' && (
-              <span className="muted small">
-                {vote.options.reduce((a, o) => a + o.count, 0)} / {(members?.length ?? 3) - 1}명 응답 · 오늘 {formatTime(vote.closesAt)} 마감
-              </span>
-            )}
             <ul className="list">
               {vote.options.map((o) => {
                 const on = vote.myOptionId === o.id;
@@ -158,18 +185,11 @@ function AgentMessage({ roomId, message: m, vote, members, onTrace }: { roomId: 
                 );
               })}
             </ul>
-            {vote.kind === 'TEAM_RULE' && <p className="muted small" style={{ margin: 0 }}>{extras.ruleNote()}</p>}
+            {vote.kind === 'TEAM_RULE' && extras.ruleNote() && <p className="agent-msg__note">{extras.ruleNote()}</p>}
           </div>
         )}
-        {m.kind === 'MEETING_PROPOSAL' && (
-          <Button variant="secondary" small icon="calendar" onClick={() => navigate(`/rooms/${roomId}/meetings/new`)}>회의 시간 찾기</Button>
-        )}
-        {m.traceAvailable && (
-          <button type="button" className="link-btn small" onClick={onTrace}>
-            <Icon name="info" size={12} /> 판단 기록 보기
-          </button>
-        )}
       </div>
+      {traceLink}
     </div>
   );
 }
@@ -182,23 +202,25 @@ function TraceSheet({ roomId, messageId, onClose }: { roomId: string; messageId:
       {!trace.data && <Loading />}
       {trace.data && (
         <>
-          <p className="muted small" style={{ marginTop: 0 }}>{trace.data.trigger}</p>
+          <p className="trace-sub">{trace.data.trigger}</p>
           <ol className="trace">
             {trace.data.steps.map((s) => {
               const rejected = s.reasonSummary.startsWith('반려');
               const passed = s.reasonSummary.startsWith('통과') || s.reasonSummary.includes('승인');
               return (
                 <li key={s.sequence} className={`trace__item${rejected ? ' trace__item--warn' : passed ? ' trace__item--ok' : ''}`}>
-                  <span className="trace__dot" aria-hidden="true">{s.sequence}</span>
+                  <span className="trace__dot" aria-hidden="true">
+                    <Icon name={rejected ? 'x' : 'check'} size={13} strokeWidth={3} />
+                  </span>
                   <span className="stack" style={{ gap: 0 }}>
-                    <strong className={`small${/^[a-z_]+$/.test(s.tool) ? ' mono' : ''}`}>{s.tool}</strong>
-                    <span className="muted small">{s.reasonSummary}{s.resultSummary ? ` · ${s.resultSummary}` : ''}</span>
+                    <strong className={/^[a-z_]+$/.test(s.tool) ? 'mono' : undefined}>{s.tool}</strong>
+                    <span>{s.reasonSummary}{s.resultSummary ? ` · ${s.resultSummary}` : ''}</span>
                   </span>
                 </li>
               );
             })}
           </ol>
-          <Notice tone="info" icon="lock">고충 원문과 이름은 판단 기록에도 남기지 않아요. 말한 사람만 1:1 대화에서 볼 수 있어요.</Notice>
+          <p className="trace-foot">고충 원문과 이름은 판단 기록에도 남기지 않아요.</p>
         </>
       )}
     </Sheet>
@@ -227,11 +249,14 @@ export function AgentPrivate({ roomId }: { roomId: string }) {
     <Screen
       title={<AgentHeader title="에이전트 1:1" sub="나와 에이전트만 볼 수 있어요" />}
       back={`/rooms/${roomId}/agent`}
-      right={<Chip tone="gray" icon="lock">비공개</Chip>}
+      right={<Chip tone="ok">비공개</Chip>}
       footer={<Composer placeholder="에이전트에게 말하기" busy={send.isPending} onSend={(text) => send.mutateAsync({ text }).catch((e) => setError(errorMessage(e)))} />}
     >
-      <Notice tone="info" icon="lock">다른 팀원에게 보이지 않아요.</Notice>
-      {!messages.data && <Loading />}
+      <Notice tone="ai" icon="lock">다른 팀원에게 보이지 않아요. 원문은 팀에 전달되지 않아요.</Notice>
+      {messages.isError && <ErrorBox message={errorMessage(messages.error)} onRetry={() => messages.refetch()} />}
+      {!messages.data && !messages.isError && <Loading />}
+      {messages.data && messages.data.length === 0 && !a && <p className="muted small center">아직 나눈 1:1 대화가 없어요. 하고 싶은 말을 적어 주세요.</p>}
+      {approvalId && approval.isError && <ErrorBox message={errorMessage(approval.error)} onRetry={() => approval.refetch()} />}
       <div className="chat">
         {messages.data?.map((m) =>
           m.senderKind === 'MEMBER' ? (
@@ -241,38 +266,34 @@ export function AgentPrivate({ roomId }: { roomId: string }) {
             </div>
           ) : (
             <div key={m.id} className="agent-msg">
-              <Avatar name="AI" size={28} tone="ai" />
-              <div className="agent-msg__card card">
-                <p className="agent-msg__body">{m.body}</p>
-                {m.approvalId && isMock && (
-                  <div className="data-check">
-                    <span className="muted small">데이터 확인</span>
-                    <span className="small">· 최근 3회 회의 평균 시작 20분 늦음</span>
-                    <span className="small">· 밀린 할 일 1건</span>
-                  </div>
-                )}
-              </div>
+              <p className="agent-msg__bubble">{m.body}</p>
+              {m.approvalId && isMock && (
+                <div className="agent-msg__card card data-check">
+                  <Chip tone="primary">데이터 확인</Chip>
+                  <span className="data-check__row"><i className="data-check__ok"><Icon name="check" size={11} strokeWidth={3.2} /></i>최근 3회 회의 평균 시작 20분 지연</span>
+                  <span className="data-check__row"><i className="data-check__ok"><Icon name="check" size={11} strokeWidth={3.2} /></i>밀린 할 일 1건</span>
+                </div>
+              )}
             </div>
           ),
         )}
         {a && (
           <div className="agent-msg">
-            <Avatar name="AI" size={28} tone="ai" />
             <div className="agent-msg__card card card--approval">
-              <Chip tone="warn">게시 전 확인</Chip>
-              <p className="agent-msg__body">이렇게 팀에 올릴게요. 괜찮아요?</p>
+              <span className="agent-msg__label"><Chip tone="warn">게시 전 확인</Chip></span>
+              <p className="agent-msg__body agent-msg__body--title">이렇게 팀에 올릴게요. 괜찮아요?</p>
               <blockquote className="quote">
                 {a.text}
                 <span className="chips" style={{ marginTop: 8 }}>{a.options.map((o) => <Chip key={o} tone="outline">{o}</Chip>)}</span>
               </blockquote>
-              <span className="row" style={{ gap: 6 }}>
-                <Chip tone="ok" icon="check">이름·말투 없음</Chip>
-                <Chip tone="ok" icon="shield">검토 에이전트 통과</Chip>
+              <span className="approval-checks">
+                <span><i className="data-check__ok"><Icon name="check" size={11} strokeWidth={3.2} /></i>이름·말투 없음</span>
+                <span><i className="data-check__ok"><Icon name="check" size={11} strokeWidth={3.2} /></i>검토 에이전트 통과</span>
               </span>
               {a.status === 'PENDING' ? (
                 <>
-                  <p className="muted small" style={{ margin: 0 }}>승인하면 오늘 {formatTime(a.expiresAt)}에 이름 없이 팀 대화창에 올려요.</p>
-                  <div className="btn-row">
+                  <p className="agent-msg__note">승인하면 오늘 {formatTime(a.expiresAt)}에 이름 없이 팀 대화창에 올려요.</p>
+                  <div className="btn-row approval-btns">
                     <Button variant="secondary" small onClick={() => decide('REJECT')} disabled={respond.isPending}>올리지 않기</Button>
                     <Button small onClick={() => decide('APPROVE')} disabled={respond.isPending}>이렇게 올리기</Button>
                   </div>
@@ -285,7 +306,7 @@ export function AgentPrivate({ roomId }: { roomId: string }) {
         )}
       </div>
       {error && <Notice title="처리하지 못했어요">{error}</Notice>}
-      <p className="muted small center">괴롭힘처럼 심각한 일은 교수님이나 학교 상담센터에 직접 알려 주세요.</p>
+      <p className="agent-foot">괴롭힘처럼 심각한 일은 교수님이나 학교 상담센터에 직접 알려 주세요.</p>
     </Screen>
   );
 }

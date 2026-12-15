@@ -29,7 +29,7 @@ import {
 import { NICKNAME_ERROR, checkNickname } from '../lib/nickname';
 import { dLabel, formatDayWithWeekday, formatFullDate, formatRange, formatShortDay, formatTime, fromDateInput, today } from '../lib/date';
 import { Link, navigate } from '../router';
-import { PENDING_INVITE_KEY } from './Onboarding';
+import { OnbMark, PENDING_INVITE_KEY } from './Onboarding';
 
 const memberTone = (id: string): 'primary' | 'ai' | 'gray' => (id === 'm2' ? 'ai' : id === 'm3' ? 'gray' : 'primary');
 export const avatarTone = memberTone;
@@ -65,6 +65,7 @@ export function Home() {
   const name = me.data?.nickname ?? '';
   return (
     <Screen bare>
+      <OnbMark id="3-1" />
       <div className="home-head">
         <Avatar name={name || '나'} size={46} />
         <div className="grow">
@@ -72,7 +73,7 @@ export function Home() {
           <strong className="home-head__name">{extras.fullName(meId, name.replace(/[^\p{L}\p{N} ]/gu, ''))}</strong>
         </div>
         <button type="button" className="icon-btn" aria-label="프로필 설정" onClick={() => navigate('/profile')}>
-          <Icon name="user" size={20} />
+          <Icon name="calendar" size={22} />
         </button>
       </div>
 
@@ -94,12 +95,16 @@ export function Home() {
 
       <SectionLabel aside={<Chip tone="gray">{upcomingMeetings(rooms.data ?? []).length}</Chip>}>다가오는 회의</SectionLabel>
       <div className="h-scroll">
-        {upcomingMeetings(rooms.data ?? []).map((m) => (
-          <Link key={m.room.id} to={`/rooms/${m.room.id}/meetings/${m.meetingId}/confirmed`} className="card meeting-mini">
-            <strong className="ellipsis">{m.room.name}</strong>
-            <span className="small">{m.when}</span>
-            <span className="muted small">{m.where}</span>
-            <Chip tone="ai">{m.badge}</Chip>
+        {/* 시안: 파스텔 배경 카드(파랑 → 주황 순환). 위 줄에 방 이름과 작은 네모, 아래에 일시·장소(굵게), 맨 아래 D-day 글자예요. */}
+        {upcomingMeetings(rooms.data ?? []).map((m, i) => (
+          <Link key={m.room.id} to={`/rooms/${m.room.id}/meetings/${m.meetingId}/confirmed`} className={`card meeting-mini meeting-mini--${i % 2}`}>
+            <span className="meeting-mini__top">
+              <span className="meeting-mini__name ellipsis">{m.room.name}</span>
+              <span className="meeting-mini__dot" aria-hidden="true" />
+            </span>
+            <strong className="meeting-mini__when">{m.when}</strong>
+            <strong className="meeting-mini__where">{m.where}</strong>
+            <span className="meeting-mini__badge">{m.badge}</span>
           </Link>
         ))}
       </div>
@@ -173,6 +178,7 @@ export function RoomNew() {
   };
   return (
     <Screen title="방 만들기" back="/" footer={<Button onClick={() => submit(false)} disabled={!valid || create.isPending}>방 만들고 초대하기</Button>}>
+      <OnbMark id="3-2" />
       {/* 시안 3-2: 라벨이 카드 안쪽 위에 작게 들어가고, 마감일은 깃발 아이콘 + 큰 날짜 카드예요. */}
       <label className="rn-card">
         <span className="rn-card__label">방 이름</span>
@@ -231,7 +237,14 @@ export function RoomInvite({ roomId }: { roomId: string }) {
   };
   const list = members.data ?? [];
   return (
-    <Screen title="팀원 초대" back={`/rooms/${roomId}`} backIcon="close" footer={<Button icon="share" onClick={share} disabled={!url}>링크 공유하기</Button>}>
+    <Screen title="팀원 초대" back={`/rooms/${roomId}`} backIcon="close" footer={
+      <Button onClick={share} disabled={!url}>
+        {/* 시안: 점 3개를 선으로 이은 '공유' 모양이에요. */}
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" /><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4" /></svg>
+        링크 공유하기
+      </Button>
+    }>
+      <OnbMark id="3-3" />
       <Card className="center stack" >
         {/* 방 이름이 길면 한 줄 말줄임(.invite-title) */}
         <div className="invite-title">
@@ -244,12 +257,16 @@ export function RoomInvite({ roomId }: { roomId: string }) {
         </div>
         <div className="invite-link">
           <span className="ellipsis">{url.replace(/^https?:\/\//, '') || '링크를 만드는 중이에요'}</span>
-          <Button variant="secondary" small icon="copy" onClick={copy} disabled={!url}>{copied ? '복사됨' : '복사'}</Button>
+          <Button variant="secondary" small onClick={copy} disabled={!url}>{copied ? '복사됨' : '복사'}</Button>
         </div>
         {invite.data && <span className="muted small">{formatDayWithWeekday(invite.data.expiresAt)} {formatTime(invite.data.expiresAt)} 만료 · 최대 {MAX_MEMBERS}명</span>}
       </Card>
-      <SectionLabel aside={<span className="muted small num">{list.length} / {MAX_MEMBERS}</span>}>참여한 팀원</SectionLabel>
-      <Card>
+      {/* 시안: '참여한 팀원' 제목과 인원 수가 카드 안쪽 위에 있어요. */}
+      <Card className="inv-members">
+        <div className="inv-members__head">
+          <h2>참여한 팀원</h2>
+          <span className="num">{list.length} / {MAX_MEMBERS}</span>
+        </div>
         <ul className="list list--divided">
           {list.map((m) => {
             const shared = extras.scheduleShared(m.id);
@@ -330,14 +347,17 @@ export function InviteJoin({ token }: { token: string }) {
   );
   return (
     <Screen bare footer={footer}>
+      <OnbMark id="3-4" />
       <div className="invite-hero">
         <RoomAvatar name={p.roomName} size={64} />
         <span className="muted">{USE_MOCK ? '안민영님이 초대했어요' : '팀플 방에 초대받았어요'}</span>
         <h1 className="invite-hero__title">{p.roomName}</h1>
-        <span className="muted small">{USE_MOCK ? 'AI Agent 경진대회 출품 팀 ' : ''}{USE_MOCK ? '11/22' : ''} – {formatShortDay(p.deadlineAt)} · 마감 {dLabel(p.deadlineAt)}</span>
+        {/* 시안: 팀 설명과 기간이 두 줄로 나뉘어요. */}
+        {USE_MOCK && <span className="invite-hero__sub">AI Agent 경진대회 출품 팀</span>}
+        <span className="invite-hero__sub">{USE_MOCK ? '11/22 – ' : ''}{formatShortDay(p.deadlineAt)} · 마감 {dLabel(p.deadlineAt)}</span>
         {USE_MOCK && (
           <div className="row" style={{ justifyContent: 'center' }}>
-            <span className="avatars"><Avatar name="민" size={26} /><Avatar name="지" size={26} tone="ai" /></span>
+            <span className="avatars"><Avatar name="민" size={26} /><Avatar name="지" size={26} tone="gray" /></span>
             <span className="muted small">2명 참여 중</span>
           </div>
         )}
@@ -368,7 +388,7 @@ export function InviteJoin({ token }: { token: string }) {
           </Field>
         </Card>
       )}
-      <label className="card card--flat check-row">
+      <label className="card check-row">
         <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
         <span className="small">{p.contributionNotice}</span>
       </label>
@@ -410,12 +430,23 @@ export function RoomHome({ roomId }: { roomId: string }) {
   const alert = [...(messages.data ?? [])].reverse().find((m) => m.kind === 'REASSIGN_VOTE');
   return (
     <Screen
-      title={r.name}
+      title={
+        <>
+          <span className="rh-title">{r.name}</span>
+          {/* 시안: 이름 아래에 작게 "마감 12/17 · D-25"가 같은 제목 영역에 두 줄로 들어가요. */}
+          <span className="rh-sub">마감 {formatShortDay(r.deadlineAt)} · {dLabel(r.deadlineAt)}</span>
+        </>
+      }
       back="/"
-      right={<button type="button" className="icon-btn" aria-label="팀원 초대" onClick={() => navigate(`/rooms/${roomId}/invite`)}><Icon name="users" size={20} /></button>}
+      right={
+        <button type="button" className="icon-btn" aria-label="팀원 초대" onClick={() => navigate(`/rooms/${roomId}/invite`)}>
+          {/* 시안: 사람 + 더하기 모양이에요. */}
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M16 20v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 10a4 4 0 100-8 4 4 0 000 8zM19 8v6M22 11h-6" /></svg>
+        </button>
+      }
       nav={{ roomId, active: 'home' }}
     >
-      <p className="muted small" style={{ marginTop: -8 }}>마감 {formatShortDay(r.deadlineAt)} · {dLabel(r.deadlineAt)}</p>
+      <OnbMark id="3-5" />
       <ol className="phase" aria-label="진행 단계">
         {PHASES.map((p, i) => (
           <li key={p} className={`phase__item${i < phaseIdx ? ' phase__item--done' : i === phaseIdx ? ' phase__item--now' : ''}`} aria-current={i === phaseIdx ? 'step' : undefined}>
@@ -425,19 +456,11 @@ export function RoomHome({ roomId }: { roomId: string }) {
         ))}
       </ol>
 
-      {alert && (
-        <button type="button" className="agent-alert" onClick={() => navigate(`/rooms/${roomId}/agent`)}>
-          <Avatar name="AI" size={28} tone="ai" />
-          <span className="grow">API 명세서가 하루 밀렸어요. 재배분 투표에 참여해주세요.</span>
-          <Icon name="chevron-right" size={18} />
-        </button>
-      )}
-
       {next?.startsAt && (
-        <Card className="card--hero" title={<span className="hero__label">다음 회의 · {dLabel(next.startsAt)}</span>} aside={<Chip tone="outline">안건 {next.agendaItems.length}개</Chip>}>
+        <Card className="card--hero rh-hero" title={<span className="hero__label">다음 회의 · {dLabel(next.startsAt)}</span>} aside={<Chip tone="outline">안건 {next.agendaItems.length}개</Chip>}>
           <Link to={`/rooms/${roomId}/meetings/${next.id}/start`} className="hero__body">
             <strong className="hero__text">{formatRange(next.startsAt, next.endsAt ?? next.startsAt)}</strong>
-            <span className="row small"><Icon name="pin" size={14} />{next.location ?? '장소 미정'}</span>
+            <span className="rh-hero__where">{next.location ?? '장소 미정'}</span>
           </Link>
         </Card>
       )}
@@ -448,40 +471,61 @@ export function RoomHome({ roomId }: { roomId: string }) {
       )}
 
       {nextMs && (
-        <Card className="card--flat">
+        <Card className="rh-ms">
           <div className="row">
-            <span className="icon-circle"><Icon name="flag" size={16} /></span>
+            <span className="rh-ms__icon"><Icon name="flag" size={18} /></span>
             <div className="grow">
               <strong>다음 마일스톤 · {nextMs.title} 준비</strong>
               <p className="muted small" style={{ margin: 0 }}>과제 계획에서 가져왔어요</p>
             </div>
-            <Chip tone="warn">{dLabel(nextMs.dueOn)}</Chip>
+            <span className="rh-ms__due">{dLabel(nextMs.dueOn)}</span>
           </div>
         </Card>
       )}
 
-      <Card title="진행 상황" aside={<Link to={`/rooms/${roomId}/tasks`} className="link-btn">할 일 보드 ›</Link>}>
+      {/* 시안: 섹션 제목(18px)은 카드 밖에, 링크는 제목 줄 오른쪽 끝에 있어요. */}
+      <div className="rh-sec">
+        <h2>진행 상황</h2>
+        <Link to={`/rooms/${roomId}/tasks`} className="rh-sec__link">할 일 보드</Link>
+      </div>
+      <Card className="rh-stats">
         <div className="stats">
           <div><strong className="num">{counts.all}</strong><span>전체</span></div>
           <div><strong className="num" style={{ color: 'var(--c-ok)' }}>{counts.done}</strong><span>완료</span></div>
           <div><strong className="num" style={{ color: 'var(--c-primary)' }}>{counts.doing}</strong><span>진행 중</span></div>
-          <div><strong className="num" style={{ color: 'var(--c-danger)' }}>{counts.late}</strong><span>지연</span></div>
+          <div><strong className="num" style={{ color: '#b5520a' }}>{counts.late}</strong><span>지연</span></div>
         </div>
       </Card>
 
-      {readiness.data && (
-        <Link to={`/rooms/${roomId}/readiness`} className="card card--flat row">
-          <span className="icon-circle"><Icon name="shield" size={16} /></span>
-          <span className="grow">
-            <strong>제출 전 점검 · 평가 항목 {readiness.data.items.length}개 중 {ready}개 준비</strong>
-          </span>
-          <Icon name="chevron-right" size={18} />
-        </Link>
+      {/* 겹침 표는 시연용 값이라, 실제 모드에서는 '회의 시간 찾기'(busy-slots 계산) 화면에서만 보여줘요. */}
+      {USE_MOCK && (
+        <>
+          <div className="rh-sec">
+            <h2>이번 주 공통 빈 시간</h2>
+            <Link to={`/rooms/${roomId}/meetings/new`} className="rh-sec__link">자세히</Link>
+          </div>
+          <Card className="rh-heat">
+            <FreeHeat compact />
+          </Card>
+        </>
       )}
 
-      <Card title="이번 주 공통 빈 시간" aside={<Link to={`/rooms/${roomId}/meetings/new`} className="link-btn">자세히</Link>}>
-        <FreeHeat compact />
-      </Card>
+      {/* 시안: 에이전트 알림은 흰 카드(검은 AI 네모 + 분홍 점)로 표 아래에, 점검 진입은 연보라 띠로 맨 아래에 있어요. */}
+      {alert && (
+        <button type="button" className="rh-alert" onClick={() => navigate(`/rooms/${roomId}/agent`)}>
+          <span className="rh-alert__ai">AI</span>
+          <span className="grow">{USE_MOCK ? 'API 명세서가 하루 밀렸어요. 재배분 투표에 참여해주세요.' : alert.body}</span>
+          <span className="rh-alert__dot" aria-hidden="true" />
+        </button>
+      )}
+
+      {readiness.data && (
+        <Link to={`/rooms/${roomId}/readiness`} className="rh-ready">
+          <Icon name="flag" size={16} />
+          <span className="grow">제출 전 점검 · 평가 항목 {readiness.data.items.length}개 중 {ready}개 준비</span>
+          <Icon name="chevron-right" size={18} strokeWidth={2.6} />
+        </Link>
+      )}
     </Screen>
   );
 }
@@ -563,33 +607,36 @@ export function AssignmentUpload({ roomId }: { roomId: string }) {
     );
   return (
     <Screen title="과제 안내문 올리기" back={`/rooms/${roomId}`} footer={<Button onClick={start} disabled={!hasMain || pct !== null}>{pct !== null ? `안내문 읽는 중 ${pct}%` : '안내문 읽기'}</Button>}>
-      <p className="lead">안내문을 올리면 AI가 마감일, 제출물, 평가 항목을 읽어 계획 초안을 만들어요.</p>
-      <div className="btn-row">
-        <Button variant="secondary" icon="upload" onClick={() => ref.current?.click()}>파일 고르기</Button>
-        <Button variant="ghost" icon="doc" onClick={() => setPasteMode((v) => !v)}>텍스트로 붙여넣기</Button>
+      <OnbMark id="3-6" />
+      <p className="lead">안내문과 평가기준표를 올리면 마감일에서 거꾸로 계획을 세워드려요. 평가기준표는 없어도 돼요.</p>
+      {/* 시안: 점선 상자 하나가 파일 고르기이고, 그 안의 흰 알약이 "텍스트로 붙여넣기"예요(두 동작은 그대로). */}
+      <div className="as-drop" role="button" tabIndex={0} onClick={() => ref.current?.click()} onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && ref.current?.click()}>
+        <Icon name="upload" size={26} />
+        <strong>파일 고르기</strong>
+        <span>PDF · 이미지(캡처) · 텍스트 붙여넣기</span>
+        <button type="button" className="as-drop__paste" onClick={(e) => { e.stopPropagation(); setPasteMode((v) => !v); }}>텍스트로 붙여넣기</button>
       </div>
       <input ref={ref} type="file" hidden multiple accept="application/pdf,image/png,image/jpeg" onChange={(e) => pick(e.target.files)} />
-      <p className="muted small" style={{ marginTop: -6 }}>PDF · 이미지(캡처) · 텍스트 · 파일당 20MB까지</p>
       {pasteMode && (
         <Field label="안내문 내용">
           <textarea className="field" value={text} onChange={(e) => setText(e.target.value)} placeholder="과제 안내문을 붙여넣어 주세요" />
         </Field>
       )}
-      <ul className="list">
+      <ul className="as-files">
         {files.map((f, i) => (
-          <li key={f.name + i} className="card card--flat row">
-            <span className="icon-circle"><Icon name={f.kind === 'RUBRIC' ? 'image' : 'file'} size={16} /></span>
-            <span className="grow stack" style={{ gap: 0, minWidth: 0 }}>
-              <strong className="ellipsis">{f.name}</strong>
-              <span className="muted small">{f.kind === 'RUBRIC' ? '평가기준표(선택)' : '안내문'} · {f.size}</span>
+          <li key={f.name + i} className="as-file">
+            <span className="as-file__icon"><Icon name="doc" size={18} /></span>
+            <span className="as-file__text">
+              <strong>{f.name}</strong>
+              <span>{f.kind === 'RUBRIC' ? '평가기준표(선택)' : '안내문'} · {f.size}</span>
             </span>
-            <Chip tone={f.kind === 'RUBRIC' ? 'gray' : 'ok'}>{f.kind === 'RUBRIC' ? '선택' : '완료'}</Chip>
-            <button type="button" className="icon-btn" aria-label={`${f.name} 빼기`} onClick={() => setFiles(files.filter((_, j) => j !== i))}><Icon name="x" size={14} /></button>
+            <span className={`as-file__chip as-file__chip--${f.kind === 'RUBRIC' ? 'opt' : 'ok'}`}>{f.kind === 'RUBRIC' ? '선택' : '완료'}</span>
+            <button type="button" className="as-file__x" aria-label={`${f.name} 빼기`} onClick={() => setFiles(files.filter((_, j) => j !== i))}><Icon name="x" size={14} /></button>
           </li>
         ))}
       </ul>
       {pct !== null && <Progress value={pct} label="안내문 읽기 진행률" />}
-      <Notice tone="info" icon="info">HWP 파일은 PDF로 저장해서 올려 주세요.</Notice>
+      <Notice tone="orange" icon="alert">HWP 파일은 PDF로 저장해서 올려주세요. 날짜를 못 읽으면 직접 입력할 수 있어요.</Notice>
       {error && <Notice title="안내문을 읽지 못했어요">{error}</Notice>}
     </Screen>
   );

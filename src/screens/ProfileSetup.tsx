@@ -6,6 +6,7 @@ import { extras, useMe, useUpdateMe } from '../data/hooks';
 import { NICKNAME_ERROR, NICKNAME_MAX, checkNickname, countChars } from '../lib/nickname';
 import { enablePush } from '../lib/push';
 import { navigate } from '../router';
+import { OnbMark } from './Onboarding';
 
 const RECOMMENDED = ['자료 조사', 'PPT 제작', '발표', '글쓰기', 'Figma', 'React'];
 
@@ -74,48 +75,42 @@ function ProfileForm({ kakaoNickname, initialSkills, initialNotify }: { kakaoNic
         </Button>
       }
     >
-        {/* 닉네임 */}
-        <section className="card" aria-labelledby={nicknameId + '-label'}>
-          <div className="card__head">
-            <label id={nicknameId + '-label'} htmlFor={nicknameId} className="card__title">
-              닉네임
-            </label>
-            <span className="card__aside">팀원에게 보이는 이름 · 2~10자</span>
-          </div>
+        <OnbMark id="1-2" />
+        {/* 닉네임: 시안은 카드 안에 "작은 라벨 + 굵은 이름"만 있고, 카카오 기본값이면 오른쪽에 칩이 떠요.
+            2~10자 규칙은 라벨에 넣었고, 안내·글자 수는 오류가 났을 때만 아래에 보여요(입력 검사는 그대로). */}
+        <section className="card pf-nick" aria-labelledby={nicknameId + '-label'}>
+          <label id={nicknameId + '-label'} htmlFor={nicknameId} className="pf-nick__label">
+            닉네임 (팀원에게 보이는 이름 · 2~10자)
+          </label>
           <input
             id={nicknameId}
-            className="field"
+            className="pf-nick__input"
             value={nickname}
             onChange={(e) => setNickname(e.target.value)}
             onBlur={() => setTouched(true)}
             aria-invalid={showError}
-            aria-describedby={helpId}
+            aria-describedby={showError || serverError ? helpId : undefined}
             autoComplete="nickname"
             enterKeyHint="done"
           />
-          <div className="nickname-help" id={helpId}>
-            <p className={`nickname-help__msg${showError || serverError ? ' nickname-help__msg--error' : ''}`}>
-              {serverError
-                ? serverError
-                : showError && !check.ok
-                ? NICKNAME_ERROR[check.reason]
-                : isKakaoDefault
-                  ? '카카오 닉네임을 가져왔어요. 팀원이 알아볼 이름으로 바꿔도 돼요.'
-                  : '방 홈, 회의록, 할 일, 리포트에 이 이름으로 보여요.'}
-            </p>
-            <span className={`nickname-help__count${count > NICKNAME_MAX ? ' nickname-help__count--over' : ''}`}>
-              {count}/{NICKNAME_MAX}
-            </span>
-          </div>
+          {isKakaoDefault && <span className="pf-nick__chip">카카오 기본값</span>}
+          {(showError || serverError) && (
+            <div className="nickname-help" id={helpId}>
+              <p className="nickname-help__msg nickname-help__msg--error">
+                {serverError ? serverError : !check.ok ? NICKNAME_ERROR[check.reason] : ''}
+              </p>
+              <span className={`nickname-help__count${count > NICKNAME_MAX ? ' nickname-help__count--over' : ''}`}>
+                {count}/{NICKNAME_MAX}
+              </span>
+            </div>
+          )}
         </section>
 
-        {/* 할 줄 아는 것 */}
-        <section className="card">
-          <div className="card__head" style={{ alignItems: 'flex-start', flexDirection: 'column', gap: 0 }}>
-            <h2 className="card__title">할 줄 아는 것 (선택)</h2>
-            <p className="card__desc">에이전트가 할 일을 나눌 때 참고해요</p>
-          </div>
-          <div className="chips">
+        {/* 할 줄 아는 것: 제목·설명은 카드 밖, 카드 안에는 고른 기술 칩만 들어가요. */}
+        <section className="pf-skills">
+          <h2 className="pf-skills__title">할 줄 아는 것 (선택)</h2>
+          <p className="pf-skills__desc">에이전트가 할 일을 나눌 때 참고해요</p>
+          <div className="card pf-tags">
             {skills.map((s) => (
               <span key={s} className="tag">
                 {s}
@@ -151,20 +146,20 @@ function ProfileForm({ kakaoNickname, initialSkills, initialNotify }: { kakaoNic
                 }}
               />
             ) : (
-              <button type="button" className="pill" onClick={() => setAdding(true)}>
-                <Icon name="plus" size={12} /> 기술 추가
+              <button type="button" className="pf-add" onClick={() => setAdding(true)}>
+                기술 추가
               </button>
             )}
           </div>
-          <p className="muted" style={{ margin: '14px 0 8px' }}>추천</p>
-          <div className="chips">
-            {RECOMMENDED.filter((r) => !skills.includes(r)).map((r) => (
-              <button key={r} type="button" className="pill" onClick={() => addSkill(r)}>
-                + {r}
-              </button>
-            ))}
-          </div>
         </section>
+        <p className="pf-reco">추천</p>
+        <div className="chips pf-reco-list">
+          {RECOMMENDED.filter((r) => !skills.includes(r)).map((r) => (
+            <button key={r} type="button" className="pill" onClick={() => addSkill(r)}>
+              + {r}
+            </button>
+          ))}
+        </div>
 
         {/* 알림 받기 */}
         <Card className="notify">
@@ -173,13 +168,11 @@ function ProfileForm({ kakaoNickname, initialSkills, initialNotify }: { kakaoNic
           </span>
           <div className="notify__text">
             <strong>알림 받기</strong>
-            <span>에이전트 질문·투표를 푸시로 받아요</span>
+            <span>에이전트 질문·투표를 푸시로 알려줘요</span>
           </div>
           <Toggle checked={notifyEnabled} onChange={setNotifyEnabled} label="알림 받기" />
         </Card>
-        <p className="muted small" style={{ paddingLeft: 4 }}>
-          아이폰은 홈 화면에 추가한 뒤에 알림을 받을 수 있어요 (iOS 16.4 이상).
-        </p>
+        <p className="pf-note">아이폰은 홈 화면에 추가한 뒤에 알림을 받을 수 있어요</p>
     </Screen>
   );
 }

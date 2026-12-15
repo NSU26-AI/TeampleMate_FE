@@ -2,13 +2,25 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../components/Icon';
-import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Ring, Screen, Segmented } from '../components/ui';
+import { Button, Card, Chip, ErrorBox, Loading, Notice, Ring, Screen, Segmented } from '../components/ui';
 import { api } from '../api/endpoints';
 import { USE_MOCK, errorMessage, refreshAccessToken } from '../api/client';
 import type * as T from '../api/types';
 import { TIMETABLE_DRAFT_KEY, extras, readTimetable, useAddScheduleEvent, useConfirmTimetable, useScheduleEvents, useTimetable, useTimetableById } from '../data/hooks';
 import { formatDayWithWeekday, formatFullDate, fromDateInput } from '../lib/date';
 import { navigate } from '../router';
+import '../styles/onboard.css';
+
+/**
+ * 시안 대조용 표식(화면에 보이지 않아요).
+ * 시작·시간표·방 화면(1-1 ~ 3-7)은 시안 프레임이 모두 같은 틀을 써요: 제목이 상태 표시줄만큼(약 10px) 아래에 놓이고,
+ * 아래 버튼이 화면 바닥에서 더 떨어져 있어요. 공통 틀(global.css, ui.tsx)은 다른 화면도 같이 쓰므로 바꾸지 않고,
+ * 이 표식이 들어 있는 화면에서만 onboard.css가 `.screen:has(.onb)`로 그 차이를 덮어써요.
+ * `data-s`는 화면 번호이고, 화면마다 다른 배경 얼룩 색·위치를 고를 때 써요.
+ */
+export function OnbMark({ id }: { id: string }) {
+  return <i className="onb" data-s={id} hidden />;
+}
 
 /** 3-4에서 초대 링크로 들어왔다가 로그인하러 간 경우, 로그인 뒤 그 방으로 돌아가요. */
 export const PENDING_INVITE_KEY = 'tm.pendingInvite';
@@ -58,12 +70,17 @@ export function Login() {
   };
   return (
     <Screen bare footer={
-      <div className="stack" style={{ gap: 12 }}>
-        <Button variant="kakao" icon="chat" onClick={start} disabled={busy || checking}>카카오로 시작하기</Button>
+      <div className="stack" style={{ gap: 16 }}>
+        {/* 시안: 말풍선이 속이 찬 진한 색이에요(Icon의 선 말풍선 대신 직접 그려요). */}
+        <Button variant="kakao" onClick={start} disabled={busy || checking}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 3C6.5 3 2 6.6 2 11c0 2.8 1.8 5.3 4.6 6.7L5.6 21l4.1-2.4c.7.1 1.5.2 2.3.2 5.5 0 10-3.6 10-8S17.5 3 12 3z" /></svg>
+          카카오로 시작하기
+        </Button>
         <p className="muted small center">시작하면 이용약관과 개인정보 처리방침에 동의하는 것으로 봐요.</p>
       </div>
     }>
       <div className="login">
+        <OnbMark id="1-1" />
         <span className="blob blob--tr" aria-hidden="true" />
         <span className="blob blob--ml" aria-hidden="true" />
         <span className="blob blob--br" aria-hidden="true" />
@@ -71,17 +88,14 @@ export function Login() {
         <p className="login__desc">따로 가입할 필요 없어요. 초대 링크로 들어왔다면 로그인 후 바로 그 방에 참여해요.</p>
         {error && <Notice title="로그인을 시작하지 못했어요">{error}</Notice>}
         <div className="login__art" aria-hidden="true">
+          {/* 시안: 분홍 둥근 네모에 "A", 보라 말풍선(안에 막대 2개), 겹친 동그라미 3개(보라·초록·분홍) */}
           <div className="login-preview">
-            <div className="row" style={{ gap: 8 }}>
-              <Avatar name="A" tone="ai" size={34} />
+            <div className="login-preview__row">
+              <span className="lp-ai">A</span>
               <div className="login-preview__lines"><i style={{ width: 125 }} /><i style={{ width: 78 }} /></div>
             </div>
-            <div className="login-preview__bubble"><i style={{ width: 70 }} /><i style={{ width: 131 }} /></div>
-            <div className="avatars">
-              <Avatar name="민영" size={28} />
-              <Avatar name="지훈" size={28} tone="gray" />
-              <Avatar name="서연" size={28} tone="gray" />
-            </div>
+            <div className="login-preview__bubble"><i /><i /></div>
+            <div className="lp-dots"><i /><i /><i /></div>
           </div>
         </div>
       </div>
@@ -155,6 +169,7 @@ export function TimetableUpload() {
         </div>
       }
     >
+      <OnbMark id="2-1" />
       {/* 시안(1:101): 학기 카드(파란 달력 아이콘 + ⌄) → 점선 사진 영역과 카메라·앨범 버튼이 한 카드 안에 있어요. */}
       <Card className="semester">
         <span className="semester__icon"><Icon name="calendar" size={18} /></span>
@@ -246,6 +261,7 @@ export function TimetableReading() {
   const shownPct = Math.round(pct);
   return (
     <Screen title="시간표 읽는 중" back="/timetable/upload" backIcon="close" steps={{ total: 3, current: 2 }} footer={<Button variant="secondary" onClick={() => ((cancelled.current = true), navigate('/timetable/upload'))}>취소</Button>}>
+      <OnbMark id="2-2" />
       {error ? (
         <>
           <Notice title="시간표를 읽지 못했어요">{error}</Notice>
@@ -353,6 +369,7 @@ export function TimetableReview() {
       steps={{ total: 3, current: 3 }}
       footer={<Button onClick={save} disabled={confirm.isPending || unsure.length > 0}>이대로 저장하기</Button>}
     >
+      <OnbMark id="2-3" />
       {unsure.length > 0 ? (
         <Notice tone="orange">수업 {events.length}개를 읽었어요. 주황 칸 {unsure.length}개는 흐려서 확인이 필요해요.</Notice>
       ) : (
@@ -484,34 +501,60 @@ export function ScheduleNew() {
       setError(errorMessage(e));
     }
   };
+  const kindLabel = KINDS.find((k) => k.value === kind)?.label ?? '';
   return (
     <Screen title="수업 외 일정 추가" back="/timetable/review" footer={<Button onClick={submit} disabled={!valid || add.isPending}>일정 추가</Button>}>
-      <Field label="종류">
-        <Segmented label="종류" options={KINDS.map((k) => ({ value: k.value, label: k.label }))} value={kind} onChange={setKind} />
-      </Field>
-      <Field label="제목">
-        <input className="field" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 편의점 알바" />
-      </Field>
-      <Field label="반복">
+      <OnbMark id="2-5" />
+      {/* 시안 2-5: 종류·날짜·시간은 작은 라벨 + 큰 값이 카드 하나에 들어가요. 값을 고르는 칸(select·date·time)은
+          투명하게 카드 전체에 덮어 두어서, 누르면 기본 선택 창이 열려요(동작은 그대로예요). */}
+      <label className="sc-card sc-card--icon">
+        <span className="sc-card__icon sc-card__icon--pink"><Icon name="doc" size={18} /></span>
+        <span className="sc-card__body">
+          <span className="sc-card__label">종류</span>
+          <span className="sc-card__value">{kindLabel}</span>
+        </span>
+        <Icon name="chevron-down" size={20} />
+        <select className="sc-card__native" aria-label="종류" value={kind} onChange={(e) => setKind(e.target.value as T.ScheduleEventInput['kind'])}>
+          {KINDS.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
+        </select>
+      </label>
+      <label className="sc-card">
+        <span className="sc-card__label">제목</span>
+        <input className="sc-card__input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="예: 편의점 알바" />
+      </label>
+      <div className="sc-group">
+        <span className="sc-group__label">반복</span>
         <Segmented label="반복" options={[{ value: 'WEEKLY', label: '매주' }, { value: 'ONCE', label: '한 번' }]} value={rec} onChange={(v) => setRec(v as 'WEEKLY' | 'ONCE')} />
-      </Field>
-      {rec === 'ONCE' ? (
-        <Field label="날짜" hint={date ? formatFullDate(date, true) : undefined}>
-          <input type="date" className="field" value={date} onChange={(e) => setDate(e.target.value)} />
-        </Field>
-      ) : (
-        <Field label="요일">
-          <Segmented label="요일" options={['월', '화', '수', '목', '금', '토', '일'].map((d, i) => ({ value: String((i + 1) % 7), label: d }))} value={dow} onChange={setDow} />
-        </Field>
-      )}
-      <div className="btn-row">
-        <Field label="시작">
-          <input type="time" className="field" value={start} onChange={(e) => setStart(e.target.value)} />
-        </Field>
-        <Field label="종료" error={start >= end ? '종료는 시작 뒤여야 해요' : undefined}>
-          <input type="time" className="field" value={end} onChange={(e) => setEnd(e.target.value)} />
-        </Field>
       </div>
+      {rec === 'ONCE' ? (
+        <label className="sc-card sc-card--icon">
+          <span className="sc-card__icon"><Icon name="calendar" size={18} /></span>
+          <span className="sc-card__body">
+            <span className="sc-card__label">날짜</span>
+            <span className="sc-card__value">{date ? formatFullDate(date, true) : '날짜를 골라 주세요'}</span>
+          </span>
+          <Icon name="chevron-down" size={20} />
+          <input type="date" className="sc-card__native" aria-label="날짜" value={date} onChange={(e) => setDate(e.target.value)} />
+        </label>
+      ) : (
+        <div className="sc-group">
+          <span className="sc-group__label">요일</span>
+          <Segmented label="요일" options={['월', '화', '수', '목', '금', '토', '일'].map((d, i) => ({ value: String((i + 1) % 7), label: d }))} value={dow} onChange={setDow} />
+        </div>
+      )}
+      <div className="sc-times">
+        <label className="sc-card sc-card--time">
+          <span className="sc-card__label">시작</span>
+          <span className="sc-card__value sc-card__value--sm">{start}</span>
+          <input type="time" className="sc-card__native" aria-label="시작" value={start} onChange={(e) => setStart(e.target.value)} />
+        </label>
+        <label className={`sc-card sc-card--time${start >= end ? ' sc-card--error' : ''}`}>
+          <span className="sc-card__label">종료</span>
+          <span className="sc-card__value sc-card__value--sm">{end}</span>
+          <input type="time" className="sc-card__native" aria-label="종료" value={end} onChange={(e) => setEnd(e.target.value)} />
+        </label>
+      </div>
+      {start >= end && <p className="form-field__error">종료는 시작 뒤여야 해요</p>}
       {kind === 'EXAM' && <Notice tone="info" icon="info">시험이 있는 주는 가용 시간을 줄여서 할 일을 덜 배정해요.</Notice>}
       {error && <Notice title="추가하지 못했어요">{error}</Notice>}
     </Screen>
