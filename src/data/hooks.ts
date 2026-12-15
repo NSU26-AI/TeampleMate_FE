@@ -95,6 +95,19 @@ function roomNicknames(): Record<string, string> {
 function rememberRoomNickname(roomId: string, nickname: string) {
   localStorage.setItem(ROOM_NICK_KEY, JSON.stringify({ ...roomNicknames(), [roomId]: nickname }));
 }
+/**
+ * 내 프로필(닉네임)을 먼저 확보해요. 새로고침 직후에는 멤버 목록이 내 정보(/me)보다 먼저 도착할 수 있고,
+ * 그러면 닉네임을 몰라 '이 방에서 나는 누구인지'(myMemberId)를 못 찾아 내 제안·내 팔로업 판정이 전부 틀려져요.
+ */
+async function ensureProfile() {
+  if (live && !profileNickname) {
+    try {
+      profileNickname = (await api.me()).nickname;
+    } catch {
+      /* 로그인 전이면 멤버 조회도 어차피 401이라 여기서는 무시해요 */
+    }
+  }
+}
 function findMe(roomId: string, members: T.Member[]) {
   const nick = roomNicknames()[roomId] ?? profileNickname;
   const me = members.find((m) => m.nickname === nick && m.status !== 'LEFT');
@@ -184,7 +197,7 @@ export async function readTimetable(fileId: string, onProgress: (p: number) => v
 export const useRooms = () => q(['rooms'], () => api.rooms().then((p) => p.items), () => db.rooms);
 export const useRoom = (roomId: string) => q(['room', roomId], () => api.room(roomId), () => db.rooms.find((r) => r.id === roomId) ?? db.rooms[0]);
 export const useMembers = (roomId: string, enabled = true) =>
-  q(['members', roomId], () => api.members(roomId).then((list) => findMe(roomId, list)), () => db.members[roomId] ?? db.members.r1, enabled);
+  q(['members', roomId], () => ensureProfile().then(() => api.members(roomId)).then((list) => findMe(roomId, list)), () => db.members[roomId] ?? db.members.r1, enabled);
 export const useCreateRoom = () =>
   useAct((b: T.RoomInput) => api.createRoom(b), (b) => {
     const room: T.Room = { ...db.rooms[0], id: `r${Date.now()}`, name: b.name, deadlineAt: b.deadlineAt, progressPercent: 0, phase: 'PLANNING', isDemo: false, nextMeetingId: null, nextMilestoneId: null };
@@ -204,7 +217,7 @@ export const useJoinRoom = () =>
     return db.rooms[0];
   }, [['rooms']], (_c, room, b) => room?.id && rememberRoomNickname(room.id, b.nickname));
 export const useDemoAdvance = (roomId: string) =>
-  useAct((days: number) => api.demoAdvance(roomId, { days }), (days) => ({ roomNow: '', triggerCount: days, runIds: [] }) as T.DemoResult, [['messages', roomId], ...taskKeys(roomId)]);
+  useAct((days: number) => api.demoAdvance(roomId, { days }), (days) => ({ roomNow: '', triggerCount: days, runIds: [] }) as T.DemoResult, [['messages', roomId], ['votes', roomId], ['private', roomId], ...taskKeys(roomId)]);
 
 // ── 과제·계획 ────────────────────────────────────────
 export const useAssignment = (roomId: string) => q(['assignment', roomId], () => api.assignment(roomId), () => db.assignment);
