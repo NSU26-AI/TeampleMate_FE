@@ -399,8 +399,40 @@ export const useCheckIn = (roomId: string, meetingId: string) =>
 // 업로드·시작(A048) 요청이 중복되지 않게, 진행 중인 작업을 공유하고 진행률만 각 화면에 전달해요.
 // (중복되면 두 번째 요청이 409 INVALID_STATE를 받아 "회의록을 만들지 못했어요"가 잘못 떴어요.)
 const recordingRuns = new Map<string, { promise: Promise<void>; listeners: Set<(stage: number, p: number) => void> }>();
+// 이미 서버에 올린 녹음 파일의 id. 정리가 실패해 "다시 시도"할 때 큰 파일을 또 올리지 않고 같은 파일로 A048만 다시 불러요.
+// 정리가 성공하면 지워요(메모리 값이라 새로고침하면 사라져요).
+const uploadedRecordingIds = new Map<string, string>();
+
+/** 정리 job이 FAILED로 끝났을 때 던지는 오류. code는 job.errorCode(EXTRACTION_FAILED 등)예요. */
+export class JobFailedError extends ApiError {
+  readonly jobId: string;
+  constructor(job: T.Job) {
+    // HTTP 응답이 아니라 job 상태라서 status는 0으로 둬요(4xx 재시도 판정 등에 걸리지 않게).
+    super(0, { code: job.errorCode ?? 'INTERNAL_ERROR', message: '회의 정리에 실패했어요' });
+    this.jobId = job.id;
+  }
+}
+
+/**
+ * BE 공개 stage -> 5-4 화면 단계 번호. 화면 단계: 0 녹음 올리기, 1 받아쓰고 화자 구분, 2 결정·할 일 정리, 3 할 일 배분안.
+ * BE 공개 stage는 CONVERT, STT, EXTRACT, ASSIGN 뿐이고 QUEUED일 때는 null이에요(변환·음성 인식이 둘 다 1단계).
+ * 이 함수를 부르는 시점에는 업로드가 끝났으므로 최소 1이에요.
+ */
+export function recordingStageIndex(j: T.Job): number {
+  if (j.stage === 'ASSIGN') return 3;
+  if (j.stage === 'EXTRACT') return 2;
+  return 1;
+}
+
+/** 회의 정리 작업을 끝날 때까지 기다려요. FAILED면(BE는 회의를 SCHEDULED로 되돌려요) 오류를 던져 회의록으로 넘어가지 않게 해요. */
+async function waitForRecordingJob(acc: T.Accepted, onProgress: (stage: number, p: number) => void) {
+  const job = await waitForJob(acc, (j) => onProgress(recordingStageIndex(j), jobPercent(j)));
+  if (job.status === 'FAILED') throw new JobFailedError(job);
+}
+
 export function processRecording(roomId: string, meetingId: string, file: File | null, onProgress: (stage: number, p: number) => void): Promise<void> {
-  if (!(live && file)) return runRecording(roomId, meetingId, file, onProgress);
+  // 시연 모드는 가짜 진행이라 공유할 필요가 없어요.
+  if (!live) return runRecording(roomId, meetingId, file, onProgress);
   const key = `${roomId}:${meetingId}`;
   let run = recordingRuns.get(key);
   if (!run) {
@@ -413,11 +445,20 @@ export function processRecording(roomId: string, meetingId: string, file: File |
   return run.promise;
 }
 async function runRecording(roomId: string, meetingId: string, file: File | null, onProgress: (stage: number, p: number) => void) {
-  if (live && file) {
-    const f = await api.uploadFile(file, 'RECORDING', roomId);
+  if (live) {
+    const key = `${roomId}:${meetingId}`;
+    let fileId = uploadedRecordingIds.get(key);
+    if (!fileId) {
+      // 새로고침하면 메모리의 파일이 사라져요. BE 회의 응답에는 진행 중인 jobId가 없어서 서버 쪽 작업도 다시 이을 수 없으므로,
+      // 가짜로 진행하는 척하지 않고 오류로 알려 5-1로 돌려보내요.
+      if (!file) throw new ApiError(0, { code: 'RECORDING_FILE_LOST', message: '녹음 파일 정보를 잃었어요. 회의 시작 화면에서 다시 올려 주세요.' });
+      fileId = (await api.uploadFile(file, 'RECORDING', roomId)).id;
+      uploadedRecordingIds.set(key, fileId);
+    }
     onProgress(1, 100);
-    const acc = await api.startRecordingProcess(roomId, meetingId, { fileId: f.id });
-    await waitForJob(acc, (j) => onProgress(j.stage === 'EXTRACTING' || j.stage === 'ASSIGNING' ? 3 : 2, jobPercent(j)));
+    const acc = await api.startRecordingProcess(roomId, meetingId, { fileId });
+    await waitForRecordingJob(acc, onProgress);
+    uploadedRecordingIds.delete(key);
     return;
   }
   for (let stage = 0; stage < 4; stage++) {

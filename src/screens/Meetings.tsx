@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, Screen, Segmented, Sheet, comingSoon } from '../components/ui';
 import { api } from '../api/endpoints';
-import { ApiError, USE_MOCK, errorMessage } from '../api/client';
+import { ApiError, USE_MOCK, errorMessage, recordingErrorMessage } from '../api/client';
 import type * as T from '../api/types';
 import {
   extras,
@@ -32,6 +32,7 @@ import {
   isMock,
 } from '../data/hooks';
 import { addDays, formatDayWithWeekday, formatMonthDay, formatMonthDayPlain, formatShortDay, formatTime, fromDateInput, meetingWeekStart } from '../lib/date';
+import { today, toDateInput } from '../lib/date';
 import { navigate } from '../router';
 import { FreeHeat, avatarTone, type FreeGrid } from './Rooms';
 
@@ -340,6 +341,17 @@ export function MeetingStart({ roomId, meetingId }: { roomId: string; meetingId:
   const agreed = list.filter((p) => p.recordingConsented).length;
   const allAgreed = agreed === list.length;
   const lateCand = cands.data?.find((c) => c.startsAt === m.startsAt && c.relaxation === 'LATE_JOIN');
+  // 회의 정리 시작(A048)은 회의가 SCHEDULED일 때만 받아요(아니면 409 INVALID_STATE). 투표 중·정리 중·끝난 회의는 막고 이유를 안내해요.
+  const canUpload = m.status === 'SCHEDULED';
+  const blockedReason: Record<string, string> = {
+    DRAFT: '회의 시간이 아직 정해지지 않았어요.',
+    VOTING: '회의 시간이 아직 확정되지 않았어요. 방장이 확정하면 올릴 수 있어요.',
+    PROCESSING: '이 회의는 지금 정리 중이에요. 끝나면 회의록에서 확인할 수 있어요.',
+    COMPLETED: '이 회의는 이미 회의록이 만들어졌어요.',
+    CANCELLED: '취소된 회의라 녹음을 올릴 수 없어요.',
+  };
+  // 시안은 "오늘 15:00"이지만 회의가 오늘이 아닐 수 있어서, 회의 날짜가 오늘일 때만 "오늘"이라고 쓰고 아니면 날짜(요일)를 써요.
+  const dayLabel = m.startsAt ? (toDateInput(m.startsAt) === today() ? '오늘' : formatDayWithWeekday(m.startsAt)) : '';
   return (
     <Screen
       title="회의 시작 전"
@@ -348,7 +360,7 @@ export function MeetingStart({ roomId, meetingId }: { roomId: string; meetingId:
         <div className="meet-footer">
           {/* 서버(A048)가 참석 예정자 전원의 녹음 동의가 없으면 회의 정리를 거절해요(기획서: 전원 동의가 있어야 시작).
               동의가 모이기 전에 올리면 큰 파일을 올린 뒤에야 실패하므로, 실제 서버에서는 전원 동의 전에 막아요. */}
-          <Button icon="upload" disabled={!USE_MOCK && !allAgreed} onClick={() => navigate(`/rooms/${roomId}/meetings/${meetingId}/upload`)}>녹음 파일 올리기</Button>
+          <Button icon="upload" disabled={!canUpload || (!USE_MOCK && !allAgreed)} onClick={() => navigate(`/rooms/${roomId}/meetings/${meetingId}/upload`)}>녹음 파일 올리기</Button>
           {/* 시안: 연보라 채움 + 보라 글씨. 전원 동의 전에는 누를 수 없지만 모양은 그대로 둬요(meeting.css) */}
           {/* 앱 안 녹음(5-3)은 이번 범위 밖이라 화면을 옮기지 않고 안내만 보여줘요. */}
           <Button variant="secondary" disabled={!allAgreed} onClick={comingSoon}>앱으로 직접 녹음하기 (선택)</Button>
@@ -358,8 +370,9 @@ export function MeetingStart({ roomId, meetingId }: { roomId: string; meetingId:
       {/* 시안 5-1: 연하늘 카드. 위에 작은 회의 이름, 아래에 굵은 일시·장소 */}
       <div className="meet-info">
         <span className="meet-info__label">{m.startsAt ? `${formatShortDay(m.startsAt)} 정기 회의` : '회의'}</span>
-        <strong className="meet-info__main">오늘 {m.startsAt ? formatTime(m.startsAt) : ''} · {m.location ?? '장소 미정'}</strong>
+        <strong className="meet-info__main">{dayLabel} {m.startsAt ? formatTime(m.startsAt) : ''} · {m.location ?? '장소 미정'}</strong>
       </div>
+      {!canUpload && <Notice tone="info" title="지금은 녹음을 올릴 수 없어요">{blockedReason[m.status] ?? '회의가 확정된 뒤에 올릴 수 있어요.'}</Notice>}
       {/* 동의 현황은 칩이 아니라 작은 회색 글씨(시안) */}
       <Card className="meet-attend" title="참석 체크와 녹음 동의" aside={<span className="meet-attend__count">{agreed} / {list.length} 동의</span>}>
         <ul className="meet-attend__list">
@@ -382,13 +395,16 @@ export function MeetingStart({ roomId, meetingId }: { roomId: string; meetingId:
                     {p.arrivedAt ? `${formatTime(p.arrivedAt)} 도착 · 체크 완료` : lateAt ? `${formatTime(lateAt)} 합류 예정 · 도착 시 체크` : '도착 전'}
                   </span>
                 </span>
-                {me && !p.arrivedAt ? (
-                  <Button small onClick={() => checkIn.mutate()} disabled={checkIn.isPending}>도착 체크</Button>
-                ) : me && !p.recordingConsented ? (
-                  <Button small onClick={() => consent.mutate()} disabled={consent.isPending}>녹음 동의</Button>
-                ) : (
-                  <Chip tone={p.recordingConsented ? 'ok' : 'warn'}>{p.recordingConsented ? '동의함' : '대기 중'}</Chip>
-                )}
+                {/* 도착 체크와 녹음 동의는 BE(A045·A046)에서 서로 독립이에요. 한쪽을 했다고 다른 쪽 버튼을 숨기지 않고,
+                    내 줄에서는 아직 안 한 것마다 버튼을 보여 줘요(도착 전에도 동의할 수 있어요). */}
+                <span className="meet-attend__actions">
+                  {me && !p.arrivedAt && <Button small onClick={() => checkIn.mutate()} disabled={checkIn.isPending}>도착 체크</Button>}
+                  {me && !p.recordingConsented ? (
+                    <Button small onClick={() => consent.mutate()} disabled={consent.isPending}>녹음 동의</Button>
+                  ) : (
+                    <Chip tone={p.recordingConsented ? 'ok' : 'warn'}>{p.recordingConsented ? '동의함' : '대기 중'}</Chip>
+                  )}
+                </span>
               </li>
             );
           })}
@@ -553,15 +569,19 @@ export function MeetingRecord({ roomId, meetingId }: { roomId: string; meetingId
 export function MeetingProcessing({ roomId, meetingId }: { roomId: string; meetingId: string }) {
   const [stage, setStage] = useState(0);
   const [pct, setPct] = useState(0);
-  const [error, setError] = useState<string | null>(null);
+  // 오류는 문구가 아니라 오류 자체를 들고 있어요. 파일을 잃은 경우(5-1로 돌아가기)와 job 실패(다시 시도)를 구분해야 해서예요.
+  const [error, setError] = useState<unknown>(null);
+  // 다시 시도할 때마다 올리면 효과가 다시 돌아 정리를 처음부터 시작해요(이미 올린 파일은 hooks가 기억해서 다시 올리지 않아요).
+  const [attempt, setAttempt] = useState(0);
   const minutes = useMinutes(roomId, meetingId);
   useEffect(() => {
     let off = false;
+    setError(null);
     processRecording(roomId, meetingId, pendingRecording.file, (s, p) => !off && (setStage(s), setPct(p)))
       .then(() => !off && navigate(`/rooms/${roomId}/meetings/${meetingId}/minutes`, { replace: true }))
-      .catch((e) => !off && setError(errorMessage(e)));
+      .catch((e) => !off && setError(e));
     return () => { off = true; };
-  }, [roomId, meetingId]);
+  }, [roomId, meetingId, attempt]);
   const mn = minutes.data;
   const decided = mn?.decisions.filter((d) => d.status === 'DECIDED').length ?? 0;
   const deferred = mn?.decisions.filter((d) => d.status === 'DEFERRED').length ?? 0;
@@ -579,7 +599,20 @@ export function MeetingProcessing({ roomId, meetingId }: { roomId: string; meeti
         <h2 className="reading__title">회의를 정리하고 있어요</h2>
         <p className="muted center">끝나면 팀원 모두에게 회의록과 할 일 배분안을 보내드려요.</p>
       </div>
-      {error && <Notice title="회의록을 만들지 못했어요">{error}</Notice>}
+      {error != null && (
+        <>
+          <Notice title="회의록을 만들지 못했어요">{recordingErrorMessage(error)}</Notice>
+          {/* 새로고침으로 올린 파일을 잃었으면 여기서는 이을 수 없어요(BE가 진행 중 job을 알려 주지 않아요). 5-1에서 다시 올려요. */}
+          {error instanceof ApiError && error.code === 'RECORDING_FILE_LOST' ? (
+            <Button onClick={() => navigate(`/rooms/${roomId}/meetings/${meetingId}/start`, { replace: true })}>회의 시작 화면으로</Button>
+          ) : (
+            <div className="row">
+              <Button onClick={() => { setStage(0); setPct(0); setAttempt((n) => n + 1); }}>다시 시도</Button>
+              <Button variant="secondary" onClick={() => navigate(`/rooms/${roomId}/meetings/${meetingId}/start`)}>회의 시작 화면으로</Button>
+            </div>
+          )}
+        </>
+      )}
       <div className="stats stats--cards">
         <div className="card stat--purple"><strong className="num">{stage >= 2 ? decided : '–'}</strong><span>결정</span></div>
         <div className="card stat--orange"><strong className="num">{stage >= 2 ? deferred : '–'}</strong><span>보류</span></div>

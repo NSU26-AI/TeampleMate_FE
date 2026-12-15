@@ -473,11 +473,13 @@ export function RoomHome({ roomId }: { roomId: string }) {
   const plan = usePlan(roomId);
   const readiness = useReadiness(roomId);
   const messages = useMessages(roomId);
+  const members = useMembers(roomId);
   if (room.isError) return <Screen title="방" back="/"><ErrorBox message={errorMessage(room.error)} onRetry={() => room.refetch()} /></Screen>;
   if (!room.data) return <Screen title="" back="/"><Loading /></Screen>;
   const r = room.data;
   const phaseIdx = r.phase === 'CLOSED' ? PHASE_KEYS.length - 1 : Math.max(0, PHASE_KEYS.indexOf(r.phase));
   const next = meetings.data?.find((m) => m.id === r.nextMeetingId) ?? meetings.data?.[0];
+  const iAmOwner = (members.data ?? []).some((m) => m.id === myMemberId(roomId) && m.role === 'OWNER');
   // 후보 투표가 진행 중이라 아직 시간이 정해지지 않은 회의. 서버는 투표가 끝나야 startsAt을 채우고,
   // 방장이 확정(A042)해야 SCHEDULED가 돼요. 이 회의가 있으면 "다음 회의" 카드 대신 투표 카드를 보여줘요.
   // 후보 검색을 누를 때마다 회의가 하나씩 생기므로(서버 규칙) 가장 최근 것(id가 가장 큰 것)을 골라요.
@@ -519,10 +521,27 @@ export function RoomHome({ roomId }: { roomId: string }) {
 
       {next?.startsAt && (
         <Card className="card--hero rh-hero" title={<span className="hero__label">다음 회의 · {dLabel(next.startsAt)}</span>} aside={<Chip tone="outline">안건 {next.agendaItems.length}개</Chip>}>
-          <Link to={`/rooms/${roomId}/meetings/${next.id}/start`} className="hero__body">
-            <strong className="hero__text">{formatRange(next.startsAt, next.endsAt ?? next.startsAt)}</strong>
-            <span className="rh-hero__where">{next.location ?? '장소 미정'}</span>
-          </Link>
+          {/* 투표가 끝나면 BE는 status를 VOTING으로 둔 채 startsAt만 채우고, 방장이 확정(A042)해야 SCHEDULED가 돼요.
+              그래서 startsAt이 있다고 바로 회의 시작 전(5-1)으로 보내면 확정 전 회의가 녹음 화면으로 가요.
+              확정 전이면 방장은 확정 화면으로, 다른 팀원은 확정 대기 안내만 보여요. */}
+          {next.status === 'VOTING' ? (
+            iAmOwner ? (
+              <Link to={`/rooms/${roomId}/meetings/${next.id}/confirmed`} className="hero__body">
+                <strong className="hero__text">{formatRange(next.startsAt, next.endsAt ?? next.startsAt)}</strong>
+                <span className="rh-hero__where">투표가 끝났어요. 눌러서 회의를 확정해 주세요</span>
+              </Link>
+            ) : (
+              <div className="hero__body">
+                <strong className="hero__text">{formatRange(next.startsAt, next.endsAt ?? next.startsAt)}</strong>
+                <span className="rh-hero__where">방장이 확정하면 알려 드려요</span>
+              </div>
+            )
+          ) : (
+            <Link to={`/rooms/${roomId}/meetings/${next.id}/start`} className="hero__body">
+              <strong className="hero__text">{formatRange(next.startsAt, next.endsAt ?? next.startsAt)}</strong>
+              <span className="rh-hero__where">{next.location ?? '장소 미정'}</span>
+            </Link>
+          )}
         </Card>
       )}
       {!next?.startsAt && voting && (
