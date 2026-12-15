@@ -1,7 +1,7 @@
 // 3-1 홈, 3-2 방 만들기, 3-3 팀원 초대, 3-4 초대 링크로 입장, 3-5 방 홈, 3-6 과제 안내문 업로드
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, QrCode, Ring, Screen, SectionLabel, Toggle } from '../components/ui';
+import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, QrCode, Screen, SectionLabel, Toggle } from '../components/ui';
 import { api } from '../api/endpoints';
 import { USE_MOCK, errorMessage } from '../api/client';
 import type * as T from '../api/types';
@@ -33,6 +33,20 @@ import { PENDING_INVITE_KEY } from './Onboarding';
 const memberTone = (id: string): 'primary' | 'ai' | 'gray' => (id === 'm2' ? 'ai' : id === 'm3' ? 'gray' : 'primary');
 export const avatarTone = memberTone;
 
+// ── 방 아바타·진행 링 공통 ─────────────────────────────
+// 시안의 방 아바타는 이름 첫 글자를 파스텔 4색(분홍·보라·주황·초록)으로 돌려가며 써요.
+// 색은 방의 순서(index)로 정해서, 같은 방은 어느 화면에서나 같은 색이에요(CSS .room-avatar--0~3).
+// 둥글기는 크기의 28%예요(36px→10, 32px→9, 64px→18).
+function RoomAvatar({ name, size, index = 0 }: { name: string; size: number; index?: number }) {
+  return (
+    <span className={`room-avatar room-avatar--${index % 4}`} style={{ width: size, height: size, borderRadius: Math.round(size * 0.28), fontSize: Math.round(size * 0.4) }} aria-hidden="true">
+      {(name.trim() || 'A').slice(0, 1)}
+    </span>
+  );
+}
+// 방 행 오른쪽 링 색(시안: 분홍 → 보라 → 주황 순환)
+const RING_COLORS = ['#f478b8', '#9260f4', '#ff9142'];
+
 // ── 3-1 ───────────────────────────────────────────────
 export function Home() {
   const me = useMe();
@@ -49,7 +63,7 @@ export function Home() {
   return (
     <Screen bare>
       <div className="home-head">
-        <Avatar name={name || '나'} size={44} />
+        <Avatar name={name || '나'} size={46} />
         <div className="grow">
           <span className="muted small">안녕하세요!</span>
           <strong className="home-head__name">{extras.fullName(myMemberId(), name.replace(/[^\p{L}\p{N} ]/gu, ''))}</strong>
@@ -59,19 +73,21 @@ export function Home() {
         </button>
       </div>
 
-      <Card className="card--hero">
-        <div className="row">
-          <div className="grow stack" style={{ gap: 10 }}>
-            <strong className="hero__text">
-              오늘 할 일 {todayTotal}개 중 {todayDone}개를 끝냈어요!
-            </strong>
-            <button type="button" className="btn btn--small btn--on-hero" onClick={() => firstRoom && navigate(`/rooms/${firstRoom.id}/tasks`)}>
-              할 일 보기
-            </button>
-          </div>
-          <Ring value={pct} size={72} stroke={8} />
+      {/* 히어로 카드(시안 1:415): 왼쪽 문구+"할 일 보기", 오른쪽 흰 링 안에 보라 원+오늘 진행 % */}
+      <section className="home-hero">
+        <div className="home-hero__main">
+          <strong className="home-hero__text">
+            오늘 할 일 {todayTotal}개 중<br />
+            {todayDone}개를 끝냈어요!
+          </strong>
+          <button type="button" className="home-hero__btn" onClick={() => firstRoom && navigate(`/rooms/${firstRoom.id}/tasks`)}>
+            할 일 보기
+          </button>
         </div>
-      </Card>
+        <span className="home-hero__ring" role="img" aria-label={`오늘 할 일 진행률 ${pct}%`}>
+          <span className="home-hero__ring-in">{pct}%</span>
+        </span>
+      </section>
 
       <SectionLabel aside={<Chip tone="gray">{upcomingMeetings(rooms.data ?? []).length}</Chip>}>다가오는 회의</SectionLabel>
       <div className="h-scroll">
@@ -88,27 +104,33 @@ export function Home() {
       <SectionLabel aside={<Chip tone="gray">{rooms.data?.length ?? 0}</Chip>}>내 팀플 방</SectionLabel>
       {rooms.isError && <ErrorBox message={errorMessage(rooms.error)} onRetry={() => rooms.refetch()} />}
       {!rooms.data && !rooms.isError && <Loading />}
-      <ul className="list">
-        {rooms.data?.map((r) => {
+      <ul className="list list--cards">
+        {rooms.data?.map((r, i) => {
           const meta = extras.roomMeta(r.id);
+          const pctText = Math.round(r.progressPercent);
           return (
             <li key={r.id}>
               <Link to={`/rooms/${r.id}`} className="card room-row">
-                <Avatar name={r.name} size={40} />
-                <span className="grow stack" style={{ gap: 2, minWidth: 0 }}>
-                  <strong className="ellipsis">{r.name}</strong>
-                  <span className="muted small">
+                <RoomAvatar name={r.name} size={36} index={i} />
+                <span className="room-row__text">
+                  <strong className="room-row__name ellipsis">{r.name}</strong>
+                  <span className="room-row__sub ellipsis">
                     {meta ? `${meta.memberCount}명 · 할 일 ${meta.taskCount}개 · ` : ''}마감 {dLabel(r.deadlineAt)}
                   </span>
-                  <Progress value={r.progressPercent} height={4} label={`${r.name} 진행률`} />
                 </span>
-                <span className="num strong">{r.progressPercent}%</span>
+                {/* 진행률 링: 바깥 44px 색 원(방마다 다른 색) + 안쪽 36px 흰 원에 % */}
+                <span className="room-ring" style={{ background: RING_COLORS[i % RING_COLORS.length] }} role="img" aria-label={`${r.name} 진행률 ${pctText}%`}>
+                  <span className="room-ring__in">{pctText}%</span>
+                </span>
               </Link>
             </li>
           );
         })}
       </ul>
-      <Button variant="secondary" icon="plus" onClick={() => navigate('/rooms/new')}>방 만들기</Button>
+      {/* 방 만들기: 시안의 오른쪽 아래 둥근 + 버튼. position: fixed지만 화면 틀(430px) 안쪽에 맞춰 둬요(.fab) */}
+      <button type="button" className="fab" aria-label="방 만들기" onClick={() => navigate('/rooms/new')}>
+        <Icon name="plus" size={26} />
+      </button>
     </Screen>
   );
 }
@@ -148,21 +170,29 @@ export function RoomNew() {
   };
   return (
     <Screen title="방 만들기" back="/" footer={<Button onClick={() => submit(false)} disabled={!valid || create.isPending}>방 만들고 초대하기</Button>}>
-      <Field label="방 이름">
-        <input className="field" value={name} maxLength={30} onChange={(e) => setName(e.target.value)} />
-      </Field>
-      <Field label="최종 마감일" hint={deadline ? formatFullDate(deadline) : undefined} error={deadline && deadline < today() ? '오늘 이후 날짜를 골라주세요' : undefined}>
-        <input type="date" className="field" value={deadline} min={today()} onChange={(e) => setDeadline(e.target.value)} />
-      </Field>
-      <Card className="card--tint">
-        <div className="row">
-          <span className="icon-circle"><Icon name="doc" size={18} /></span>
-          <div className="grow">
-            <strong>과제 안내문이 있나요?</strong>
-            <p className="muted small" style={{ margin: 0 }}>올리면 마감일과 계획이 자동으로 채워져요.</p>
-          </div>
+      {/* 시안 3-2: 라벨이 카드 안쪽 위에 작게 들어가고, 마감일은 깃발 아이콘 + 큰 날짜 카드예요. */}
+      <label className="rn-card">
+        <span className="rn-card__label">방 이름</span>
+        <input className="rn-card__input" value={name} maxLength={30} placeholder="예: AI 경진대회 팀" onChange={(e) => setName(e.target.value)} />
+      </label>
+      {/* 날짜 선택은 브라우저 기본 달력을 쓰려고 투명한 date input을 카드 전체에 덮어 두었어요(누르면 달력이 열림). */}
+      <label className={`rn-card rn-card--date${deadline && deadline < today() ? ' rn-card--error' : ''}`}>
+        <span className="rn-card__flag"><Icon name="flag" size={18} /></span>
+        <span className="rn-card__body">
+          <span className="rn-card__label">최종 마감일</span>
+          <span className="rn-card__value">{deadline ? formatFullDate(deadline) : '날짜를 골라 주세요'}</span>
+        </span>
+        <Icon name="chevron-down" size={18} />
+        <input type="date" className="rn-card__native" aria-label="최종 마감일" value={deadline} min={today()} onChange={(e) => setDeadline(e.target.value)} />
+      </label>
+      {deadline && deadline < today() && <p className="form-field__error">오늘 이후 날짜를 골라주세요</p>}
+      <Card className="card--tint upload-promo">
+        <span className="upload-promo__icon"><Icon name="doc" size={18} /></span>
+        <div className="upload-promo__body">
+          <strong>과제 안내문이 있나요?</strong>
+          <p className="muted small" style={{ margin: 0 }}>올리면 마감일과 계획이 자동으로 채워져요.</p>
+          <button type="button" className="upload-promo__btn" onClick={() => submit(true)} disabled={!valid || create.isPending}>안내문 올리기</button>
         </div>
-        <Button variant="secondary" small icon="upload" onClick={() => submit(true)} disabled={!valid || create.isPending}>안내문 올리기</Button>
       </Card>
       <p className="muted small">방을 만들면 내 시간표를 팀원과 “바쁨 / 비어 있음”으로만 공유하고, 기여 기록 안내에 동의한 것으로 봐요.</p>
       {error && <Notice title="방을 만들지 못했어요">{error}</Notice>}
@@ -198,10 +228,11 @@ export function RoomInvite({ roomId }: { roomId: string }) {
   };
   const list = members.data ?? [];
   return (
-    <Screen title="팀원 초대" back={`/rooms/${roomId}`} footer={<Button icon="share" onClick={share} disabled={!url}>링크 공유하기</Button>}>
+    <Screen title="팀원 초대" back={`/rooms/${roomId}`} backIcon="close" footer={<Button icon="share" onClick={share} disabled={!url}>링크 공유하기</Button>}>
       <Card className="center stack" >
-        <div className="row" style={{ justifyContent: 'center' }}>
-          <Avatar name={room.data?.name ?? 'A'} size={40} />
+        {/* 방 이름이 길면 한 줄 말줄임(.invite-title) */}
+        <div className="invite-title">
+          <RoomAvatar name={room.data?.name ?? 'A'} size={32} />
           <strong>{room.data?.name}</strong>
         </div>
         {invite.isError && <ErrorBox message={errorMessage(invite.error)} onRetry={() => invite.refetch()} />}
@@ -223,8 +254,8 @@ export function RoomInvite({ roomId }: { roomId: string }) {
               <li key={m.id} className="row">
                 <Avatar name={m.nickname} size={36} tone={memberTone(m.id)} />
                 <span className="grow stack" style={{ gap: 0 }}>
-                  <strong>{extras.fullName(m.id, m.nickname)}{m.role === 'OWNER' ? ' (방장)' : ''}</strong>
-                  <span className="muted small">{m.skills.join(' · ') || '할 줄 아는 것 없음'}</span>
+                  <strong className="ellipsis">{extras.fullName(m.id, m.nickname)}{m.role === 'OWNER' ? ' (방장)' : ''}</strong>
+                  <span className="muted small ellipsis">{m.skills.join(' · ') || '할 줄 아는 것 없음'}</span>
                 </span>
                 {shared !== undefined && <Chip tone={shared ? 'ok' : 'warn'}>{shared ? '시간표 공유' : '시간표 대기'}</Chip>}
               </li>
@@ -297,7 +328,7 @@ export function InviteJoin({ token }: { token: string }) {
   return (
     <Screen bare footer={footer}>
       <div className="invite-hero">
-        <Avatar name={p.roomName} size={64} />
+        <RoomAvatar name={p.roomName} size={64} />
         <span className="muted">{USE_MOCK ? '안민영님이 초대했어요' : '팀플 방에 초대받았어요'}</span>
         <h1 className="invite-hero__title">{p.roomName}</h1>
         <span className="muted small">{USE_MOCK ? 'AI Agent 경진대회 출품 팀 11/22 – ' : ''}{formatShortDay(p.deadlineAt)} · 마감 {dLabel(p.deadlineAt)}</span>
@@ -318,7 +349,8 @@ export function InviteJoin({ token }: { token: string }) {
             </div>
             <Toggle checked={share} onChange={setShare} label="내 시간표 공유" />
           </div>
-          <p className="small muted" style={{ marginBottom: 0 }}>팀원에게는 과목명 없이 “바쁨 / 비어 있음”만 보여요.{!share && ' 회의 시간을 찾으려면 공유가 필요해요.'}</p>
+          {/* 시안 1:791: 잠금 아이콘이 붙은 회색 안내 박스 */}
+          <p className="lock-note"><Icon name="lock" size={16} /><span>팀원에게는 과목명 없이 “바쁨 / 비어 있음”만 보여요.{!share && ' 회의 시간을 찾으려면 공유가 필요해요.'}</span></p>
         </Card>
       ) : (
         <Notice tone="info" icon="calendar" title="먼저 시간표를 등록해 주세요">
@@ -337,7 +369,14 @@ export function InviteJoin({ token }: { token: string }) {
         <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
         <span className="small">{p.contributionNotice}</span>
       </label>
-      <p className="muted small">홈 화면에 추가하면 알림을 받을 수 있어요. 아이폰은 iOS 16.4 이상에서 돼요.</p>
+      {/* 시안 1:805: 홈 화면 추가 안내 카드 */}
+      <div className="card tip-card">
+        <span className="tip-card__icon"><Icon name="home" size={18} /></span>
+        <span className="tip-card__text">
+          <strong>홈 화면에 추가하면 알림을 받을 수 있어요.</strong>
+          <span>아이폰은 iOS 16.4 이상, 사파리에서 가능해요.</span>
+        </span>
+      </div>
       {error && <Notice title="참여하지 못했어요">{error}</Notice>}
     </Screen>
   );
@@ -345,7 +384,10 @@ export function InviteJoin({ token }: { token: string }) {
 
 // ── 3-5 ───────────────────────────────────────────────
 const PHASES = ['계획', '일정', '회의', '정리', '진행', '점검', '마무리'];
-const PHASE_KEYS = ['PLAN', 'SCHEDULE', 'MEETING', 'MINUTES', 'PROGRESS', 'CHECK', 'WRAPUP'];
+// 방 단계 막대의 7칸과 BE rooms.phase 값(기획서 v3 '방 상태 흐름')의 대응이에요.
+// BE: PLANNING → SCHEDULING → MEETING_SCHEDULED → PROCESSING → IN_PROGRESS → REVIEW → WRAP_UP → CLOSED
+// 예전에는 'PLAN/SCHEDULE/…'로 비교해서 어떤 값이 와도 첫 칸(계획)만 켜졌어요. CLOSED는 마지막 칸으로 보여요.
+const PHASE_KEYS = ['PLANNING', 'SCHEDULING', 'MEETING_SCHEDULED', 'PROCESSING', 'IN_PROGRESS', 'REVIEW', 'WRAP_UP'];
 export function RoomHome({ roomId }: { roomId: string }) {
   const room = useRoom(roomId);
   const meetings = useMeetings(roomId);
@@ -356,7 +398,7 @@ export function RoomHome({ roomId }: { roomId: string }) {
   if (room.isError) return <Screen title="방" back="/"><ErrorBox message={errorMessage(room.error)} onRetry={() => room.refetch()} /></Screen>;
   if (!room.data) return <Screen title="" back="/"><Loading /></Screen>;
   const r = room.data;
-  const phaseIdx = Math.max(0, PHASE_KEYS.indexOf(r.phase));
+  const phaseIdx = r.phase === 'CLOSED' ? PHASE_KEYS.length - 1 : Math.max(0, PHASE_KEYS.indexOf(r.phase));
   const next = meetings.data?.find((m) => m.id === r.nextMeetingId) ?? meetings.data?.[0];
   const list = tasks.data ?? [];
   const counts = { all: list.length, done: list.filter((t) => t.status === 'DONE').length, doing: list.filter((t) => t.status === 'IN_PROGRESS' && !t.overdue).length, late: list.filter((t) => t.overdue && t.status !== 'DONE').length };
