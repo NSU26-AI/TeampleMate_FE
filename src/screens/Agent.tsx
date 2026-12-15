@@ -7,7 +7,6 @@ import { Avatar, Button, Chip, ErrorBox, Loading, Notice, Screen, Sheet } from '
 import { errorMessage } from '../api/client';
 import type * as T from '../api/types';
 import {
-  extras,
   isMock,
   myMemberId,
   useApproval,
@@ -15,6 +14,7 @@ import {
   useDemoAdvance,
   useMembers,
   useMessages,
+  useMyComplaints,
   usePrivateMessages,
   useRespondApproval,
   useRoom,
@@ -23,16 +23,17 @@ import {
   useTrace,
   useVotes,
 } from '../data/hooks';
-import { formatDayWithWeekday, formatTime } from '../lib/date';
+import { formatDayTime, formatDayWithWeekday, formatTime, nowIso } from '../lib/date';
+import { closesLabel, complaintCategoryLabel, complaintStatusText, isStepRejected, publishTimeText, reviewReasonLabel, traceSubtitle, voteBadges } from '../lib/agentView';
 import { navigate } from '../router';
 import { avatarTone } from './Rooms';
 
+// 투표가 아닌 에이전트 메시지의 칩 글자. BE MessageKind는 CHAT·FOLLOWUP·ASSIGNMENT·VOTE·APPROVAL_CARD·SUMMARY·PRIVATE_REPLY예요.
+// 재배분·규칙 투표는 모두 kind=VOTE + voteId라서 칩 글자와 색은 투표(Vote.kind)로 정해요(voteBadges).
+// MEETING_PROPOSAL은 BE 메시지 종류가 아니에요(다음 회의 제안 F-12는 P1이라 시연용 데이터에만 있고, 아직 건드리지 않아요).
 const KIND_LABEL: Record<string, string> = {
   FOLLOWUP: '팔로업',
-  REASSIGN_VOTE: '재배분 투표',
-  RULE_PROPOSAL: '규칙 제안',
   MEETING_PROPOSAL: '다음 회의 제안',
-  // BE의 실제 메시지 종류(MessageKind). 투표 카드는 voteId로 따로 그려요.
   SUMMARY: '요약',
 };
 
@@ -78,8 +79,10 @@ export function AgentRoom({ roomId }: { roomId: string }) {
   const votes = useVotes(roomId);
   const send = useSendMessage(roomId);
   const demo = useDemoAdvance(roomId);
-  const [traceFor, setTraceFor] = useState<string | null>(null);
+  const [traceFor, setTraceFor] = useState<T.Message | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // 데모 시간 이동 결과(성공이면 이동한 시각, 실패면 이유)
+  const [demoNote, setDemoNote] = useState<{ ok: boolean; text: string } | null>(null);
   const end = useRef<HTMLDivElement>(null);
   // 새 메시지가 오면 맨 아래로. 효과 함수가 값을 반환하면 React가 정리 함수로 착각하므로 중괄호로 감싸 반환하지 않아요.
   useEffect(() => {
@@ -90,6 +93,8 @@ export function AgentRoom({ roomId }: { roomId: string }) {
   // 팔로업 답장 연결: BE는 replyToMessageId가 있어야 이 글을 팔로업의 첫 답장으로 기록하고 답장 분류(막힘·완료 등)를 시작해요.
   // 값이 없으면 그냥 대화로만 저장돼 재배분이 시작되지 않아요. 나에게 온 가장 최근 팔로업 질문 중 내가 아직 답하지 않은 것을 찾아 붙여요.
   const me = members.data?.find((x) => x.id === myMemberId(roomId));
+  // A089(데모 시간 이동)는 방장만 할 수 있어요(아니면 403). 처음부터 방장에게만 버튼을 보여요.
+  const isOwner = me?.role === 'OWNER';
   const myLast = list.filter((m) => m.senderKind === 'MEMBER' && m.senderMemberId === me?.id).at(-1);
   const pendingFollowup = me
     ? list.filter((m) => m.kind === 'FOLLOWUP' && m.body.startsWith(me.nickname) && (!myLast || BigInt(m.sequence) > BigInt(myLast.sequence))).at(-1)
@@ -99,15 +104,41 @@ export function AgentRoom({ roomId }: { roomId: string }) {
       title={<AgentHeader title="팀플메이트" sub={`${room.data?.name ?? ''} · 팀원 ${members.data?.length ?? 0}`} />}
       back={`/rooms/${roomId}`}
       nav={{ roomId, active: 'agent' }}
-      footer={<Composer placeholder="팀플메이트에게 답하기" busy={send.isPending} onSend={(text) => send.mutateAsync({ text, ...(pendingFollowup ? { replyToMessageId: pendingFollowup.id } : {}) }).catch((e) => setError(errorMessage(e)))} />}
+      footer={
+        <>
+          {/* 6-6(1:1 대화)으로 가는 입구. 시안 6-5에는 입구가 그려져 있지 않아, 가장 눈에 덜 띄고 대화 입력과 가까운 입력창 바로 위 글자 버튼으로 뒀어요. */}
+          <button type="button" className="agent-private-link" onClick={() => navigate(`/rooms/${roomId}/agent/private`)}>
+            <Icon name="lock" size={14} strokeWidth={2.2} /> 1:1 대화
+            <span>나와 에이전트만 볼 수 있어요</span>
+          </button>
+          <Composer placeholder="팀플메이트에게 답하기" busy={send.isPending} onSend={(text) => send.mutateAsync({ text, ...(pendingFollowup ? { replyToMessageId: pendingFollowup.id } : {}) }).catch((e) => setError(errorMessage(e)))} />
+        </>
+      }
     >
       {/* 데모 방 전용 시간 이동. 헤더 오른쪽에 두면 가운데 제목과 겹쳐서 본문 맨 위 한 줄로 뺐어요. */}
-      {room.data?.isDemo && (
+      {room.data?.isDemo && isOwner && (
         <div className="demo-strip">
           <span>데모 방</span>
-          <Button variant="secondary" small icon="clock" onClick={() => demo.mutate(3)} disabled={demo.isPending}>3일 뒤로</Button>
+          <Button
+            variant="secondary"
+            small
+            icon="clock"
+            disabled={demo.isPending}
+            onClick={() => {
+              setDemoNote(null);
+              demo.mutate(3, {
+                // 응답 DemoResult: roomNow(이동한 뒤의 방 시각), triggerCount(그 사이 실행된 트리거 수)
+                onSuccess: (r) => setDemoNote({ ok: true, text: `3일 뒤(${formatDayTime(r.roomNow)})로 이동했어요. 그동안 에이전트가 ${r.triggerCount}건 실행됐어요.` }),
+                // 일반 방(404)·방장 아님(403)·서버에서 데모가 꺼진 경우를 사용자에게 알려요.
+                onError: (e) => setDemoNote({ ok: false, text: errorMessage(e) }),
+              });
+            }}
+          >
+            3일 뒤로
+          </Button>
         </div>
       )}
+      {demoNote && <Notice tone={demoNote.ok ? 'ok' : 'warn'} title={demoNote.ok ? '시간을 옮겼어요' : '옮기지 못했어요'}>{demoNote.text}</Notice>}
       {messages.isError && <ErrorBox message={errorMessage(messages.error)} onRetry={() => messages.refetch()} />}
       {!messages.data && !messages.isError && <Loading />}
       {error && <Notice title="보내지 못했어요">{error}</Notice>}
@@ -128,25 +159,30 @@ export function AgentRoom({ roomId }: { roomId: string }) {
                   <span className="bubble-time">{formatTime(m.createdAt)}</span>
                 </div>
               ) : (
-                <AgentMessage roomId={roomId} message={m} vote={vote} members={members.data} onTrace={() => setTraceFor(m.id)} />
+                <AgentMessage roomId={roomId} message={m} vote={vote} members={members.data} onTrace={() => setTraceFor(m)} />
               )}
             </div>
           );
         })}
         <div ref={end} />
       </div>
-      <TraceSheet roomId={roomId} messageId={traceFor} onClose={() => setTraceFor(null)} />
+      <TraceSheet roomId={roomId} message={traceFor} onClose={() => setTraceFor(null)} />
     </Screen>
   );
 }
 
 function AgentMessage({ roomId, message: m, vote, members, onTrace }: { roomId: string; message: T.Message; vote?: T.Vote; members?: T.Member[]; onTrace: () => void }) {
   const cast = useCastBallot(roomId);
+  // 투표 실패(마감 후 투표, 네트워크 오류 등)를 카드 안에 알려요. 조용히 사라지면 눌렀는데 아무 일도 없는 것처럼 보여요.
+  const [castError, setCastError] = useState<string | null>(null);
   const target = m.kind === 'FOLLOWUP' ? members?.find((x) => m.body.startsWith(x.nickname)) : undefined;
-  const label = KIND_LABEL[m.kind];
+  // 칩: 투표 카드는 투표 종류(재배분/규칙)로, 그 밖의 메시지는 메시지 종류로 정해요.
+  const badges = vote ? voteBadges(vote) : undefined;
+  const label = badges?.label ?? KIND_LABEL[m.kind];
   const chipText = `${label ?? ''}${target ? ` · ${target.nickname}님에게` : ''}`;
-  // 팔로업·일반 메시지는 카드 없이 "흰 말풍선" 하나로 보여요(시안 6-5 맨 위). 투표·규칙·회의 제안은 카드예요.
-  const plain = !vote && m.kind !== 'MEETING_PROPOSAL' && m.kind !== 'RULE_PROPOSAL' && m.kind !== 'REASSIGN_VOTE';
+  // 팔로업·일반 메시지는 카드 없이 "흰 말풍선" 하나로 보여요(시안 6-5 맨 위). 투표(voteId가 있는 메시지)와 회의 제안은 카드예요.
+  const plain = !m.voteId && m.kind !== 'MEETING_PROPOSAL';
+  // 판단 기록 링크는 BE가 traceAvailable=true로 준 메시지에만 만들어요. 규칙 투표 메시지는 BE가 일부러 false로 둬요(고충 출처 추측 방지).
   const traceLink = m.traceAvailable && (
     <button type="button" className="agent-trace" onClick={onTrace}>
       판단 기록 <Icon name="chevron-right" size={12} strokeWidth={2.4} />
@@ -166,12 +202,14 @@ function AgentMessage({ roomId, message: m, vote, members, onTrace }: { roomId: 
       <div className="agent-msg__card card">
         <div className="row row--between">
           <span className="row" style={{ gap: 6 }}>
-            {label && <Chip tone={m.kind === 'REASSIGN_VOTE' ? 'warn' : 'primary'}>{chipText}</Chip>}
+            {label && <Chip tone={badges?.tone ?? 'primary'}>{chipText}</Chip>}
           </span>
-          {m.kind === 'RULE_PROPOSAL' && <Chip tone="ok">검토 에이전트 통과</Chip>}
+          {/* 규칙 투표는 BE가 검토 에이전트 통과 기록이 있어야만 열어서(RulePublishPolicy), 이 칩은 게시된 규칙 투표에서는 사실이에요. */}
+          {badges?.reviewed && <Chip tone="ok">검토 에이전트 통과</Chip>}
           {vote?.kind === 'REASSIGN' && (
             <span className="agent-msg__meta">
-              {vote.options.reduce((a, o) => a + o.count, 0)} / {members ? `${members.length - 1}명` : '–'} 응답 · 오늘 {formatTime(vote.closesAt)} 마감
+              {/* 분모(팀원 수 - 1)는 VoteResponse에 대상 수가 없어 추정이에요(BE에 대상 수 필드가 생기면 교체). */}
+              {vote.options.reduce((a, o) => a + o.count, 0)} / {members ? `${members.length - 1}명` : '–'} 응답 · {closesLabel(vote.closesAt, nowIso())}
             </span>
           )}
         </div>
@@ -189,7 +227,16 @@ function AgentMessage({ roomId, message: m, vote, members, onTrace }: { roomId: 
                 const on = vote.myOptionId === o.id;
                 return (
                   <li key={o.id}>
-                    <button type="button" className={`vote__opt${on ? ' vote__opt--on' : ''}`} aria-pressed={on} onClick={() => cast.mutate({ voteId: vote.id, optionId: o.id })} disabled={cast.isPending || vote.status !== 'OPEN'}>
+                    <button
+                      type="button"
+                      className={`vote__opt${on ? ' vote__opt--on' : ''}`}
+                      aria-pressed={on}
+                      onClick={() => {
+                        setCastError(null);
+                        cast.mutate({ voteId: vote.id, optionId: o.id }, { onError: (e) => setCastError(errorMessage(e)) });
+                      }}
+                      disabled={cast.isPending || vote.status !== 'OPEN'}
+                    >
                       <span className="grow">{o.label}</span>
                       {o.count > 0 && <span className="num small">{o.count}표</span>}
                     </button>
@@ -197,7 +244,9 @@ function AgentMessage({ roomId, message: m, vote, members, onTrace }: { roomId: 
                 );
               })}
             </ul>
-            {vote.kind === 'TEAM_RULE' && extras.ruleNote() && <p className="agent-msg__note">{extras.ruleNote()}</p>}
+            {castError && <Notice title="투표하지 못했어요">{castError}</Notice>}
+            {/* 규칙 제안의 익명성 안내. 서버 값이 아니라 고정 문구라 실제 서버에서도 항상 보여요(시안 6-5). */}
+            {vote.kind === 'TEAM_RULE' && <p className="agent-msg__note">팀 전체 데이터로 만든 제안이에요. 작성자는 표시되지 않아요.</p>}
           </div>
         )}
       </div>
@@ -207,31 +256,44 @@ function AgentMessage({ roomId, message: m, vote, members, onTrace }: { roomId: 
 }
 
 // ── 6-5b ──────────────────────────────────────────────
-function TraceSheet({ roomId, messageId, onClose }: { roomId: string; messageId: string | null; onClose: () => void }) {
-  const trace = useTrace(roomId, messageId);
+/** 판단 기록(A078) 바텀시트. message는 "판단 기록" 링크를 누른 메시지예요(부제의 날짜·시각에 써요). 6-5와 6-6이 함께 써요. */
+function TraceSheet({ roomId, message, onClose }: { roomId: string; message: T.Message | null; onClose: () => void }) {
+  const trace = useTrace(roomId, message?.id ?? null);
+  const t = trace.data;
   return (
-    <Sheet open={messageId !== null} onClose={onClose} title="판단 기록">
-      {!trace.data && <Loading />}
-      {trace.data && (
+    <Sheet open={message !== null} onClose={onClose} title="판단 기록">
+      {trace.isError && <ErrorBox message={errorMessage(trace.error)} onRetry={() => trace.refetch()} />}
+      {!t && !trace.isError && <Loading />}
+      {t && message && (
         <>
-          <p className="trace-sub">{trace.data.trigger}</p>
+          {/* 시안: "규칙 제안 · 11/27 21:00 · 에이전트가 거친 순서예요". trigger 원문(enum) 대신 한국어 라벨을 써요. */}
+          <p className="trace-sub">{traceSubtitle(t.trigger, message.createdAt)}</p>
           <ol className="trace">
-            {trace.data.steps.map((s) => {
-              const rejected = s.reasonSummary.startsWith('반려');
-              const passed = s.reasonSummary.startsWith('통과') || s.reasonSummary.includes('승인');
+            {t.steps.map((s) => {
+              // 실패 판정은 BE가 주는 resultSummary("성공" 또는 "거절: 코드")로만 해요. reasonSummary 문장을 추측하지 않아요.
+              const rejected = isStepRejected(s);
               return (
-                <li key={s.sequence} className={`trace__item${rejected ? ' trace__item--warn' : passed ? ' trace__item--ok' : ''}`}>
+                <li key={s.sequence} className={`trace__item${rejected ? ' trace__item--warn' : ''}`}>
                   <span className="trace__dot" aria-hidden="true">
                     <Icon name={rejected ? 'x' : 'check'} size={13} strokeWidth={3} />
                   </span>
                   <span className="stack" style={{ gap: 0 }}>
                     <strong className={/^[a-z_]+$/.test(s.tool) ? 'mono' : undefined}>{s.tool}</strong>
-                    <span>{s.reasonSummary}{s.resultSummary ? ` · ${s.resultSummary}` : ''}</span>
+                    <span>{s.reasonSummary}{rejected ? ` · ${s.resultSummary}` : ''}</span>
                   </span>
                 </li>
               );
             })}
           </ol>
+          {/* 최종 행동과 검토 결과(PRD F-14·F-20: 판단 기록에 검토 통과/실패와 이유가 남는다). review가 null이면(검토 없음, 또는 고충에서 나온 제안) 줄을 만들지 않아요. */}
+          <div className="trace-result">
+            <p><strong>최종 행동</strong> {t.finalAction}</p>
+            {t.review && (
+              <p className={t.review.passed ? 'trace-result--ok' : 'trace-result--warn'}>
+                <strong>검토 에이전트</strong> {t.review.passed ? '통과' : `반려 · ${reviewReasonLabel(t.review.reasonCategory)}`}
+              </p>
+            )}
+          </div>
           <p className="trace-foot">고충 원문과 이름은 판단 기록에도 남기지 않아요.</p>
         </>
       )}
@@ -241,13 +303,22 @@ function TraceSheet({ roomId, messageId, onClose }: { roomId: string; messageId:
 
 // ── 6-6 ───────────────────────────────────────────────
 export function AgentPrivate({ roomId }: { roomId: string }) {
+  const room = useRoom(roomId);
   const messages = usePrivateMessages(roomId);
+  const complaints = useMyComplaints(roomId);
   const send = useSendPrivate(roomId);
-  const approvalId = messages.data?.find((m) => m.approvalId)?.approvalId ?? null;
+  const [traceFor, setTraceFor] = useState<T.Message | null>(null);
+  // 답해야 하는 승인 카드: A074 응답에 approvalId가 있으면(기한 안의 PENDING만 와요) 그것을, 없으면 가장 최근에 받은 확인 카드를 써요.
+  // 목록은 오래된 순이라 마지막이 가장 최근이에요(예전에는 find로 가장 오래된 카드를 골랐어요).
+  const approvalId = complaints.data?.find((c) => c.approvalId)?.approvalId ?? messages.data?.filter((m) => m.approvalId).at(-1)?.approvalId ?? null;
   const approval = useApproval(roomId, approvalId);
   const respond = useRespondApproval(roomId);
   const [error, setError] = useState<string | null>(null);
   const a = approval.data;
+  // 게시 시각은 방 설정의 고충 처리 시각이에요(기본 21:00). Approval.expiresAt은 "응답 기한"이라 다른 값이에요.
+  const batchTime = room.data?.complaintBatchTime ?? '21:00';
+  const now = nowIso();
+  const expired = a ? Date.parse(a.expiresAt) <= Date.parse(now) : false;
   const decide = async (decision: 'APPROVE' | 'REJECT') => {
     if (!a) return;
     setError(null);
@@ -265,6 +336,24 @@ export function AgentPrivate({ roomId }: { roomId: string }) {
       footer={<Composer placeholder="에이전트에게 말하기" busy={send.isPending} onSend={(text) => send.mutateAsync({ text }).catch((e) => setError(errorMessage(e)))} />}
     >
       <Notice tone="ai" icon="lock">다른 팀원에게 보이지 않아요. 원문은 팀에 전달되지 않아요.</Notice>
+      {/* 내 고충 처리 상태(A074). 원문은 응답에 없고, 분류 이름과 상태 문구만 보여요. */}
+      {complaints.data && complaints.data.length > 0 && (
+        <section className="complaint-status" aria-label="내 고충 상태">
+          <strong className="complaint-status__title">내 고충 상태</strong>
+          {complaints.data.slice(0, 3).map((c) => {
+            const st = complaintStatusText(c, batchTime);
+            return (
+              <div key={c.id} className="complaint-status__item">
+                <span className="chips">
+                  <Chip tone="outline">{complaintCategoryLabel(c.category)}</Chip>
+                  <Chip tone={st.tone}>{st.label}</Chip>
+                </span>
+                <p className="agent-msg__note">{st.detail}</p>
+              </div>
+            );
+          })}
+        </section>
+      )}
       {messages.isError && <ErrorBox message={errorMessage(messages.error)} onRetry={() => messages.refetch()} />}
       {!messages.data && !messages.isError && <Loading />}
       {messages.data && messages.data.length === 0 && !a && <p className="muted small center">아직 나눈 1:1 대화가 없어요. 하고 싶은 말을 적어 주세요.</p>}
@@ -286,6 +375,12 @@ export function AgentPrivate({ roomId }: { roomId: string }) {
                   <span className="data-check__row"><i className="data-check__ok"><Icon name="check" size={11} strokeWidth={3.2} /></i>밀린 할 일 1건</span>
                 </div>
               )}
+              {/* 1:1 메시지도 본인 것은 판단 기록을 열 수 있어요(A078). BE가 traceAvailable=true로 준 메시지에만 링크를 만들어요. */}
+              {m.traceAvailable && (
+                <button type="button" className="agent-trace" onClick={() => setTraceFor(m)}>
+                  판단 기록 <Icon name="chevron-right" size={12} strokeWidth={2.4} />
+                </button>
+              )}
             </div>
           ),
         )}
@@ -304,14 +399,15 @@ export function AgentPrivate({ roomId }: { roomId: string }) {
               </span>
               {a.status === 'PENDING' ? (
                 <>
-                  <p className="agent-msg__note">승인하면 오늘 {formatTime(a.expiresAt)}에 이름 없이 팀 대화창에 올려요.</p>
+                  <p className="agent-msg__note">승인하면 {publishTimeText(batchTime, now)}에 이름 없이 팀 대화창에 올려요.</p>
+                  <p className="agent-msg__note">{expired ? '답할 수 있는 시간이 지났어요.' : `${formatDayTime(a.expiresAt)}까지 답해 주세요.`}</p>
                   <div className="btn-row approval-btns">
                     <Button variant="secondary" small onClick={() => decide('REJECT')} disabled={respond.isPending}>올리지 않기</Button>
                     <Button small onClick={() => decide('APPROVE')} disabled={respond.isPending}>이렇게 올리기</Button>
                   </div>
                 </>
               ) : (
-                <Chip tone={a.status === 'APPROVED' ? 'ok' : 'gray'}>{a.status === 'APPROVED' ? `오늘 ${formatTime(a.expiresAt)}에 올릴게요` : a.status === 'REJECTED' ? '올리지 않았어요' : '시간이 지나 올리지 않았어요'}</Chip>
+                <Chip tone={a.status === 'APPROVED' ? 'ok' : 'gray'}>{a.status === 'APPROVED' ? `다음 고충 처리 시각(${batchTime})에 올릴게요` : a.status === 'REJECTED' ? '올리지 않았어요' : '시간이 지나 올리지 않았어요'}</Chip>
               )}
             </div>
           </div>
@@ -319,6 +415,7 @@ export function AgentPrivate({ roomId }: { roomId: string }) {
       </div>
       {error && <Notice title="처리하지 못했어요">{error}</Notice>}
       <p className="agent-foot">괴롭힘처럼 심각한 일은 교수님이나 학교 상담센터에 직접 알려 주세요.</p>
+      <TraceSheet roomId={roomId} message={traceFor} onClose={() => setTraceFor(null)} />
     </Screen>
   );
 }

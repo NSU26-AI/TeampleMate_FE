@@ -104,3 +104,18 @@
 /* 시트가 열리면 본문(main)을 하단 입력창·탭바 위로 올려, 시트와 어둡게 깔리는 배경이 그것들을 덮게 해요.
    (main이 z-index 1이라 그 안의 .sheet z-index 50이 footer(z-index 2)를 못 넘던 문제) */
 .screen > .screen__body:has(.sheet) { z-index: 60; }
+
+/* ── 6-5 입력창 위 "1:1 대화" 진입 버튼(시안에는 없어 최소한으로 추가) ── */
+.agent-private-link { align-self: flex-start; display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; padding: 0 4px; font-size: 12px; font-weight: 700; color: var(--c-primary); cursor: pointer; }
+.agent-private-link span { font-weight: 400; color: var(--c-sub); margin-left: 4px; }
+
+/* ── 6-5b 판단 기록: 최종 행동·검토 결과 ── */
+.trace-result { display: flex; flex-direction: column; gap: 4px; margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; background: var(--c-surface); font-size: 13px; line-height: 19px; }
+.trace-result p { margin: 0; }
+.trace-result--ok strong { color: var(--c-ok); }
+.trace-result--warn strong { color: #b3261e; }
+
+/* ── 6-6 내 고충 상태 ── */
+.complaint-status { display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 16px; background: #fff; box-shadow: var(--shadow-card); }
+.complaint-status__title { font-size: 14px; }
+.complaint-status__item { display: flex; flex-direction: column; gap: 6px; }

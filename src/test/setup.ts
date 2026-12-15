@@ -11,3 +11,5 @@ afterEach(() => {
 
 // router.tsx의 navigate()가 window.scrollTo를 부르는데 jsdom에는 구현이 없어 경고가 나요. 빈 함수로 대신해요.
 window.scrollTo = () => undefined;
+// 대화창(6-5)은 새 메시지가 오면 scrollIntoView로 맨 아래로 내려가는데 jsdom에는 구현이 없어요. 빈 함수로 대신해요.
+Element.prototype.scrollIntoView = () => undefined;

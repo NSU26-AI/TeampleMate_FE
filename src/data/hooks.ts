@@ -259,7 +259,7 @@ export const useJoinRoom = () =>
     return db.rooms[0];
   }, [['rooms']], (_c, room, b) => room?.id && rememberRoomNickname(room.id, b.nickname));
 export const useDemoAdvance = (roomId: string) =>
-  useAct((days: number) => api.demoAdvance(roomId, { days }), (days) => ({ roomNow: '', triggerCount: days, runIds: [] }) as T.DemoResult, [['messages', roomId], ['votes', roomId], ['private', roomId], ...taskKeys(roomId)]);
+  useAct((days: number) => api.demoAdvance(roomId, { days }), (days) => ({ roomNow: new Date(Date.parse('2026-11-26T10:20:00+09:00') + days * 86400000).toISOString(), triggerCount: days, runIds: [] }) as T.DemoResult, [['messages', roomId], ['votes', roomId], ['private', roomId], ...taskKeys(roomId)]);
 
 // ── 과제·계획 ────────────────────────────────────────
 export const useAssignment = (roomId: string) => q(['assignment', roomId], () => api.assignment(roomId), () => db.assignment);
@@ -577,6 +577,8 @@ export const useSendPrivate = (roomId: string) =>
     db.privateMessages.push(m);
     return m;
   }, [['private', roomId]]);
+// 내 고충 목록(A074). 상태는 에이전트가 따로 바꾸므로 대화처럼 자주 다시 받아요.
+export const useMyComplaints = (roomId: string) => q(['complaints', roomId], () => api.myComplaints(roomId), () => db.complaints, true, CHAT_POLL_MS);
 export const useApproval = (roomId: string, approvalId: string | null) =>
   q(['approval', roomId, approvalId], () => api.approval(roomId, approvalId!), () => db.approval, approvalId !== null);
 export const useRespondApproval = (roomId: string) =>
@@ -584,7 +586,7 @@ export const useRespondApproval = (roomId: string) =>
     ({ approval, decision }: { approval: T.Approval; decision: T.ApprovalResponse['decision'] }) =>
       api.respondApproval(roomId, approval.id, { proposalVersion: approval.proposalVersion, contentHash: approval.contentHash, decision }),
     ({ decision }) => ((db.approval.status = decision === 'APPROVE' ? 'APPROVED' : 'REJECTED'), db.approval),
-    [['approval', roomId], ['messages', roomId], ['private', roomId], ...taskKeys(roomId)],
+    [['approval', roomId], ['complaints', roomId], ['messages', roomId], ['private', roomId], ...taskKeys(roomId)],
   );
 
 // ── 점검·리포트 ──────────────────────────────────────
@@ -627,7 +629,6 @@ export const extras = {
   taskOrigin: (taskId: string) => (live ? undefined : db.taskOrigin[taskId]),
   aiStep: (stepId: string) => !live && db.aiSuggestedSteps.has(stepId),
   workload: () => (live ? [] : db.workload),
-  ruleNote: () => (live ? '' : db.ruleNote),
   readinessRemaining: (taskId: string) => (live ? undefined : db.readinessRemaining[taskId]),
   lateArrivals: (memberId: string) => (live ? undefined : db.lateArrivals[memberId]),
   firstLogin: () => (live ? false : db.firstLogin),
