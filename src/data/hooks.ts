@@ -248,8 +248,23 @@ export const useCreateRoom = () =>
     db.roomMeta[room.id] = { memberCount: 1, taskCount: 0, courseName: b.name, goal: '', startedOn: new Date().toISOString().slice(0, 10) };
     return room;
   }, [['rooms']], (_c, room, b) => b.nickname && rememberRoomNickname(room.id, b.nickname));
-export const useInvite = (roomId: string) =>
-  useQuery({ queryKey: ['invite', roomId], queryFn: () => (live ? api.createInvite(roomId) : mock(db.invite)), staleTime: Infinity });
+/**
+ * 초대 링크 발급(A026, POST). 서버는 방장만 발급할 수 있어서(아니면 403) enabled로 방장일 때만 요청해요.
+ * 요청을 만들어 내는 POST라서 같은 화면에서 다시 불러오지 않게 staleTime을 무한으로 두고,
+ * 창 포커스·재연결·다시 마운트로도 재발급하지 않게 막아요.
+ */
+export const useInvite = (roomId: string, enabled = true) =>
+  useQuery({
+    queryKey: ['invite', roomId],
+    queryFn: () => (live ? api.createInvite(roomId) : mock(db.invite)),
+    enabled,
+    staleTime: Infinity,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    // 403 같은 4xx는 다시 해도 같고, 발급 POST를 여러 번 보내지 않도록 재시도하지 않아요.
+    retry: false,
+  });
 export const useInvitePreview = (token: string) => q(['invite-preview', token], () => api.invitePreview(token), () => db.invitePreview);
 export const useJoinRoom = () =>
   useAct((b: T.JoinRoom) => api.joinRoom(b), (b) => {

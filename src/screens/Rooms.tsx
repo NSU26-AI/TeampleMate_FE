@@ -27,6 +27,7 @@ import {
   useTimetable,
   useScheduleEvents,
 } from '../data/hooks';
+import { CONTRIBUTION_NOTICE, INVITE_OWNER_ONLY_MESSAGE } from '../lib/messages';
 import { NICKNAME_ERROR, checkNickname } from '../lib/nickname';
 import { dLabel, formatDayWithWeekday, formatFullDate, formatRange, formatShortDay, formatTime, fromDateInput, today } from '../lib/date';
 import { Link, navigate } from '../router';
@@ -226,7 +227,10 @@ const MAX_MEMBERS = 6;
 export function RoomInvite({ roomId }: { roomId: string }) {
   const room = useRoom(roomId);
   const members = useMembers(roomId);
-  const invite = useInvite(roomId);
+  // 내가 방장인지 멤버 목록으로 판정해요(myMemberId는 멤버 목록을 받은 뒤에 정해져요).
+  // 초대 발급은 방장만 되므로 방장일 때만 요청하고, 멤버 목록이 오기 전에는 요청하지 않아요.
+  const isOwner = members.data?.find((m) => m.id === myMemberId(roomId))?.role === 'OWNER';
+  const invite = useInvite(roomId, isOwner);
   const rename = useRenameMyRoomNickname(roomId);
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState('');
@@ -267,14 +271,20 @@ export function RoomInvite({ roomId }: { roomId: string }) {
           <RoomAvatar name={room.data?.name ?? 'A'} size={32} />
           <strong>{room.data?.name}</strong>
         </div>
-        {invite.isError && <ErrorBox message={errorMessage(invite.error)} onRetry={() => invite.refetch()} />}
-        <div className="invite-qr">
-          <QrCode value={url} label={`${room.data?.name ?? '팀플'} 초대 QR 코드`} />
-        </div>
-        <div className="invite-link">
-          <span className="ellipsis">{url.replace(/^https?:\/\//, '') || '링크를 만드는 중이에요'}</span>
-          <Button variant="secondary" small onClick={copy} disabled={!url}>{copied ? '복사됨' : '복사'}</Button>
-        </div>
+        {members.data && !isOwner ? (
+          <Notice tone="info" icon="lock" title="링크는 방장만 만들 수 있어요">{INVITE_OWNER_ONLY_MESSAGE}</Notice>
+        ) : (
+          <>
+            {invite.isError && <ErrorBox message={errorMessage(invite.error)} onRetry={() => invite.refetch()} />}
+            <div className="invite-qr">
+              <QrCode value={url} label={`${room.data?.name ?? '팀플'} 초대 QR 코드`} />
+            </div>
+            <div className="invite-link">
+              <span className="ellipsis">{url.replace(/^https?:\/\//, '') || '링크를 만드는 중이에요'}</span>
+              <Button variant="secondary" small onClick={copy} disabled={!url}>{copied ? '복사됨' : '복사'}</Button>
+            </div>
+          </>
+        )}
         {invite.data && <span className="muted small">{formatDayWithWeekday(invite.data.expiresAt)} {formatTime(invite.data.expiresAt)} 만료 · 최대 {MAX_MEMBERS}명</span>}
       </Card>
       {/* 시안: '참여한 팀원' 제목과 인원 수가 카드 안쪽 위에 있어요. */}
@@ -435,7 +445,7 @@ export function InviteJoin({ token }: { token: string }) {
       )}
       <label className="card check-row">
         <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
-        <span className="small">{p.contributionNotice}</span>
+        <span className="small">{CONTRIBUTION_NOTICE}</span>
       </label>
       {/* 시안 1:805: 홈 화면 추가 안내 카드 */}
       <div className="card tip-card">
