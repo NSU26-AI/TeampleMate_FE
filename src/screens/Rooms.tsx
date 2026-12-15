@@ -38,7 +38,8 @@ export function Home() {
   const me = useMe();
   const rooms = useRooms();
   const firstRoom = rooms.data?.[0];
-  const tasks = useTasks(firstRoom?.id ?? 'r1');
+  // 실제 모드에서는 방이 없으면 할 일을 부르지 않아요 (시연용 'r1'로 대신하지 않음).
+  const tasks = useTasks(firstRoom?.id ?? 'r1', USE_MOCK || Boolean(firstRoom));
   const myToday = (tasks.data ?? []).filter((t) => t.assigneeMemberId === myMemberId());
   const doneCount = myToday.filter((t) => t.status === 'DONE').length;
   const todayTotal = Math.min(3, myToday.length);
@@ -124,8 +125,8 @@ function upcomingMeetings(rooms: T.Room[]) {
 export function RoomNew() {
   const create = useCreateRoom();
   const me = useMe();
-  const [name, setName] = useState('AI 경진대회 팀');
-  const [deadline, setDeadline] = useState('2026-12-17');
+  const [name, setName] = useState(USE_MOCK ? 'AI 경진대회 팀' : '');
+  const [deadline, setDeadline] = useState(USE_MOCK ? '2026-12-17' : '');
   const [error, setError] = useState<string | null>(null);
   const valid = name.trim().length > 0 && name.trim().length <= 30 && deadline >= today();
   const submit = async (thenUpload: boolean) => {
@@ -297,9 +298,9 @@ export function InviteJoin({ token }: { token: string }) {
     <Screen bare footer={footer}>
       <div className="invite-hero">
         <Avatar name={p.roomName} size={64} />
-        <span className="muted">안민영님이 초대했어요</span>
+        <span className="muted">{USE_MOCK ? '안민영님이 초대했어요' : '팀플 방에 초대받았어요'}</span>
         <h1 className="invite-hero__title">{p.roomName}</h1>
-        <span className="muted small">{USE_MOCK ? 'AI Agent 경진대회 출품 팀 ' : ''}{USE_MOCK ? '11/22' : ''} – {formatShortDay(p.deadlineAt)} · 마감 {dLabel(p.deadlineAt)}</span>
+        <span className="muted small">{USE_MOCK ? 'AI Agent 경진대회 출품 팀 11/22 – ' : ''}{formatShortDay(p.deadlineAt)} · 마감 {dLabel(p.deadlineAt)}</span>
         {USE_MOCK && (
           <div className="row" style={{ justifyContent: 'center' }}>
             <span className="avatars"><Avatar name="민" size={26} /><Avatar name="지" size={26} tone="ai" /></span>
@@ -313,7 +314,7 @@ export function InviteJoin({ token }: { token: string }) {
             <span className="icon-circle"><Icon name="calendar" size={18} /></span>
             <div className="grow">
               <strong>내 시간표 공유</strong>
-              <p className="muted small" style={{ margin: 0 }}>2026년 2학기 · 수업 {classes}개 · 알바 {works}개</p>
+              <p className="muted small" style={{ margin: 0 }}>{USE_MOCK ? '2026년 2학기 · ' : ''}수업 {classes}개 · 알바 {works}개</p>
             </div>
             <Toggle checked={share} onChange={setShare} label="내 시간표 공유" />
           </div>
@@ -382,7 +383,7 @@ export function RoomHome({ roomId }: { roomId: string }) {
       {alert && (
         <button type="button" className="agent-alert" onClick={() => navigate(`/rooms/${roomId}/agent`)}>
           <Avatar name="AI" size={28} tone="ai" />
-          <span className="grow">API 명세서가 하루 밀렸어요. 재배분 투표에 참여해주세요.</span>
+          <span className="grow">{USE_MOCK ? 'API 명세서가 하루 밀렸어요. 재배분 투표에 참여해주세요.' : alert.body}</span>
           <Icon name="chevron-right" size={18} />
         </button>
       )}
@@ -433,9 +434,12 @@ export function RoomHome({ roomId }: { roomId: string }) {
         </Link>
       )}
 
-      <Card title="이번 주 공통 빈 시간" aside={<Link to={`/rooms/${roomId}/meetings/new`} className="link-btn">자세히</Link>}>
-        <FreeHeat compact />
-      </Card>
+      {/* 겹침 표는 시연용 값이라, 실제 모드에서는 '회의 시간 찾기'(busy-slots 계산) 화면에서만 보여줘요. */}
+      {USE_MOCK && (
+        <Card title="이번 주 공통 빈 시간" aside={<Link to={`/rooms/${roomId}/meetings/new`} className="link-btn">자세히</Link>}>
+          <FreeHeat compact />
+        </Card>
+      )}
     </Screen>
   );
 }

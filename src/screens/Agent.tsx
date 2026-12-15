@@ -90,6 +90,7 @@ export function AgentRoom({ roomId }: { roomId: string }) {
     >
       {messages.isError && <ErrorBox message={errorMessage(messages.error)} onRetry={() => messages.refetch()} />}
       {!messages.data && !messages.isError && <Loading />}
+      {messages.data && list.length === 0 && <p className="muted small center">아직 에이전트와 나눈 대화가 없어요.</p>}
       {error && <Notice title="보내지 못했어요">{error}</Notice>}
       <div className="chat">
         {list.map((m) => {
@@ -140,7 +141,7 @@ function AgentMessage({ roomId, message: m, vote, members, onTrace }: { roomId: 
           <div className="vote">
             {vote.kind === 'REASSIGN' && (
               <span className="muted small">
-                {vote.options.reduce((a, o) => a + o.count, 0)} / {(members?.length ?? 3) - 1}명 응답 · 오늘 {formatTime(vote.closesAt)} 마감
+                {vote.options.reduce((a, o) => a + o.count, 0)} / {members ? `${members.length - 1}명` : '–'} 응답 · 오늘 {formatTime(vote.closesAt)} 마감
               </span>
             )}
             <ul className="list">
@@ -156,7 +157,7 @@ function AgentMessage({ roomId, message: m, vote, members, onTrace }: { roomId: 
                 );
               })}
             </ul>
-            {vote.kind === 'TEAM_RULE' && <p className="muted small" style={{ margin: 0 }}>{extras.ruleNote()}</p>}
+            {vote.kind === 'TEAM_RULE' && extras.ruleNote() && <p className="muted small" style={{ margin: 0 }}>{extras.ruleNote()}</p>}
           </div>
         )}
         {m.kind === 'MEETING_PROPOSAL' && (
@@ -177,7 +178,8 @@ function TraceSheet({ roomId, messageId, onClose }: { roomId: string; messageId:
   const trace = useTrace(roomId, messageId);
   return (
     <Sheet open={messageId !== null} onClose={onClose} title="판단 기록">
-      {!trace.data && <Loading />}
+      {trace.isError && <ErrorBox message={errorMessage(trace.error)} onRetry={() => trace.refetch()} />}
+      {!trace.data && !trace.isError && messageId !== null && <Loading />}
       {trace.data && (
         <>
           <p className="muted small" style={{ marginTop: 0 }}>{trace.data.trigger}</p>
@@ -229,7 +231,10 @@ export function AgentPrivate({ roomId }: { roomId: string }) {
       footer={<Composer placeholder="에이전트에게 말하기" busy={send.isPending} onSend={(text) => send.mutateAsync({ text }).catch((e) => setError(errorMessage(e)))} />}
     >
       <Notice tone="info" icon="lock">다른 팀원에게 보이지 않아요.</Notice>
-      {!messages.data && <Loading />}
+      {messages.isError && <ErrorBox message={errorMessage(messages.error)} onRetry={() => messages.refetch()} />}
+      {!messages.data && !messages.isError && <Loading />}
+      {messages.data && messages.data.length === 0 && !a && <p className="muted small center">아직 나눈 1:1 대화가 없어요. 하고 싶은 말을 적어 주세요.</p>}
+      {approvalId && approval.isError && <ErrorBox message={errorMessage(approval.error)} onRetry={() => approval.refetch()} />}
       <div className="chat">
         {messages.data?.map((m) =>
           m.senderKind === 'MEMBER' ? (

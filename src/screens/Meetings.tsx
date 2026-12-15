@@ -129,8 +129,11 @@ export function MeetingVote({ roomId, meetingId }: { roomId: string; meetingId: 
   if (!vote.data) return <Screen title="회의 시간 투표" back={`/rooms/${roomId}`}><Loading /></Screen>;
   const v = vote.data;
   const selected = pick ?? v.myOptionId ?? v.options[0]?.id;
-  const voted = (members.data ?? []).filter((m) => extras.meetingVoters(v.options.map((o) => o.id).join()).length >= 0 && v.options.some((o) => extras.meetingVoters(o.id).includes(m.id)));
-  const total = members.data?.length ?? 3;
+  // 시연용 데이터는 누가 골랐는지 알고 있고, 실제 API는 표 수(count)만 줘서 합계로 세요.
+  const voted = USE_MOCK
+    ? (members.data ?? []).filter((m) => v.options.some((o) => extras.meetingVoters(o.id).includes(m.id))).length
+    : v.options.reduce((a, o) => a + o.count, 0);
+  const total = members.data?.length ?? 0;
   const label = (c: T.Candidate | undefined) => {
     if (!c) return '';
     if (c.relaxation === 'SHORTEN') return `${Math.round((Date.parse(c.endsAt) - Date.parse(c.startsAt)) / 60000)}분으로 단축`;
@@ -154,10 +157,10 @@ export function MeetingVote({ roomId, meetingId }: { roomId: string; meetingId: 
   };
   return (
     <Screen title="회의 시간 투표" back={`/rooms/${roomId}/meetings/new`} footer={<Button onClick={submit} disabled={!selected || cast.isPending}>{opt ? `${opt.label.split(' · ')[0].split(' ')[0]} ${opt.label.split(' · ')[1]?.split(' ')[0] ?? ''}에 투표하기` : '투표하기'}</Button>}>
-      <AgentBubble>세 명이 모두 비는 1시간이 이번 주엔 없어요. 조건을 조금씩 풀어서 후보 {v.options.length}개를 찾았어요.</AgentBubble>
+      <AgentBubble>{USE_MOCK ? '세 명이 모두 비는 1시간이 이번 주엔 없어요. 조건을 조금씩 풀어서 ' : ''}후보 {v.options.length}개를 찾았어요.</AgentBubble>
       <div className="row row--between small">
         <span className="muted">투표 마감 {formatDayWithWeekday(v.closesAt)} {formatTime(v.closesAt)}</span>
-        <strong className="num">{voted.length} / {total}명 투표</strong>
+        <strong className="num">{voted} / {total || '–'}명 투표</strong>
       </div>
       <ul className="list" role="radiogroup" aria-label="회의 후보">
         {v.options.map((o) => {
@@ -194,6 +197,7 @@ export function MeetingConfirmed({ roomId, meetingId }: { roomId: string; meetin
   const update = useUpdateAgenda(roomId, meetingId);
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState('');
+  if (meeting.isError) return <Screen title="" back={`/rooms/${roomId}`}><ErrorBox message={errorMessage(meeting.error)} onRetry={() => meeting.refetch()} /></Screen>;
   if (!meeting.data) return <Screen title="" back={`/rooms/${roomId}`}><Loading /></Screen>;
   const m = meeting.data;
   const late = cands.data?.find((c) => c.startsAt === m.startsAt && c.relaxation === 'LATE_JOIN');
@@ -262,6 +266,8 @@ export function MeetingStart({ roomId, meetingId }: { roomId: string; meetingId:
   const consent = useConsent(roomId, meetingId);
   const checkIn = useCheckIn(roomId, meetingId);
   const cands = useCandidates();
+  const startErr = meeting.isError ? meeting : parts.isError ? parts : null;
+  if (startErr) return <Screen title="회의 시작 전" back={`/rooms/${roomId}`}><ErrorBox message={errorMessage(startErr.error)} onRetry={() => startErr.refetch()} /></Screen>;
   if (!meeting.data || !parts.data) return <Screen title="회의 시작 전" back={`/rooms/${roomId}`}><Loading /></Screen>;
   const m = meeting.data;
   const list = parts.data;

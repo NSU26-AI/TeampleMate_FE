@@ -29,12 +29,19 @@ function jobPercent(j: T.Job) {
   return j.status === 'SUCCEEDED' ? 100 : j.status === 'RUNNING' ? 60 : 15;
 }
 
-/** 지금 로그인한 사람의 이 방 멤버 ID. 시연용 데이터에서는 민영이에요. */
-export const myMemberId = () => ME_MEMBER_ID;
+/**
+ * 지금 로그인한 사람의 이 방 멤버 ID. 시연용 데이터에서는 민영(m1)이에요.
+ * 실제 API(Profile·Member)에는 둘을 잇는 필드가 없어서, 내 프로필 닉네임과 같은 멤버를 찾아 기억해 둬요.
+ * (방 안에서 닉네임은 유일해요, A029). 아직 못 찾았으면 빈 문자열이라 '내 것'으로 잘못 표시되지 않아요.
+ */
+let liveMyNickname = '';
+let liveMyMemberId = '';
+export const myMemberId = () => (live ? liveMyMemberId : ME_MEMBER_ID);
 export const isMock = USE_MOCK;
 
 // ── 사용자 ───────────────────────────────────────────
-export const useMe = () => q(['me'], api.me, () => db.profile);
+export const useMe = () =>
+  q(['me'], () => api.me().then((me) => ((liveMyNickname = me.nickname), me)), () => db.profile);
 export const useUpdateMe = () =>
   useAct((b: T.ProfilePatch) => api.updateMe(b), (b) => (Object.assign(db.profile, b), (db.firstLogin = false), db.profile), [['me']]);
 
@@ -70,7 +77,8 @@ export async function readTimetable(fileId: string, onProgress: (p: number) => v
 // ── 방 ───────────────────────────────────────────────
 export const useRooms = () => q(['rooms'], () => api.rooms().then((p) => p.items), () => db.rooms);
 export const useRoom = (roomId: string) => q(['room', roomId], () => api.room(roomId), () => db.rooms.find((r) => r.id === roomId) ?? db.rooms[0]);
-export const useMembers = (roomId: string) => q(['members', roomId], () => api.members(roomId), () => db.members[roomId] ?? db.members.r1);
+export const useMembers = (roomId: string) =>
+  q(['members', roomId], () => api.members(roomId).then((list) => ((liveMyMemberId = list.find((m) => m.nickname === liveMyNickname)?.id ?? ''), list)), () => db.members[roomId] ?? db.members.r1);
 export const useCreateRoom = () =>
   useAct((b: T.RoomInput) => api.createRoom(b), (b) => {
     const room: T.Room = { ...db.rooms[0], id: `r${Date.now()}`, name: b.name, deadlineAt: b.deadlineAt, progressPercent: 0, phase: 'PLAN', isDemo: false, nextMeetingId: null, nextMilestoneId: null };
@@ -129,8 +137,16 @@ export const useMeetings = (roomId: string) => q(['meetings', roomId], () => api
 export const useMeeting = (roomId: string, meetingId: string) =>
   q(['meeting', roomId, meetingId], () => api.meeting(roomId, meetingId), () => (db.meetings[roomId] ?? db.meetings.r1).find((m) => m.id === meetingId) ?? db.meetings.r1[0]);
 export const useBusySlots = (roomId: string, from: string, to: string) => q(['busy', roomId, from, to], () => api.busySlots(roomId, from, to), () => [] as T.BusySlot[]);
-export const useMeetingVote = (_roomId: string) => q(['meeting-vote', _roomId], () => api.votes(_roomId).then((p) => p.items.find((v) => v.kind === 'MEETING_TIME') ?? db.meetingVote), () => db.meetingVote);
-export const useCandidates = () => q(['candidates'], async () => db.candidates, () => db.candidates);
+export const useMeetingVote = (_roomId: string) => q(['meeting-vote', _roomId],
+    async () => {
+      // 실제 모드에서는 시연용 투표로 대신하지 않고, 없으면 404 오류로 알려요.
+      const found = (await api.votes(_roomId)).items.find((v) => v.kind === 'MEETING_TIME');
+      if (!found) throw new ApiError(404, { code: 'NOT_FOUND', message: '진행 중인 회의 시간 투표가 없어요.' });
+      return found;
+    },
+    () => db.meetingVote,
+  );
+export const useCandidates = () => q(['candidates'], async () => [] as T.Candidate[], () => db.candidates);
 export const useCastBallot = (roomId: string) =>
   useAct(
     ({ voteId, optionId }: { voteId: string; optionId: string }) => api.castBallot(roomId, voteId, { optionId }),
@@ -212,7 +228,7 @@ export const useConfirmMinutes = (roomId: string, meetingId: string) =>
   useAct((b: T.MinutesConfirm) => api.confirmMinutes(roomId, meetingId, b), () => ((db.minutes.state = 'CONFIRMED'), db.minutes), [['minutes', roomId, meetingId]]);
 
 // ── 할 일 ────────────────────────────────────────────
-export const useTasks = (roomId: string) => q(['tasks', roomId], () => api.tasks(roomId).then((p) => p.items), () => db.tasks[roomId] ?? db.tasks.r1);
+export const useTasks = (roomId: string, enabled = true) => q(['tasks', roomId], () => api.tasks(roomId).then((p) => p.items), () => db.tasks[roomId] ?? db.tasks.r1, enabled);
 export const useTask = (roomId: string, taskId: string) =>
   q(['task', roomId, taskId], () => api.task(roomId, taskId), () => (db.tasks[roomId] ?? db.tasks.r1).find((t) => t.id === taskId) ?? db.tasks.r1[0]);
 export const useTaskEvents = (roomId: string, taskId: string) => q(['task-events', roomId, taskId], () => api.taskEvents(roomId, taskId).then((p) => p.items), () => db.taskEvents[taskId] ?? []);
@@ -352,6 +368,8 @@ export const useConfirmReport = (roomId: string, reportId: string) =>
     [['report', roomId, reportId]],
   );
 
+const LIVE_AGENDA_LABEL: Record<string, string> = { DEFERRED_DECISION: '지난 회의 보류 안건', BLOCKED_TASK: '막힌 작업', MILESTONE: '다가오는 마일스톤', MANUAL: '직접 추가' };
+
 /** 시연용 데이터에만 있는 값 (API v0.3 외부 API에 없음). 실제 서버에서는 비어 있어요. */
 export const extras = {
   roomMeta: (roomId: string) => (live ? undefined : db.roomMeta[roomId]),
@@ -359,16 +377,17 @@ export const extras = {
   scheduleShared: (memberId: string) => (live ? undefined : db.scheduleShared[memberId]),
   lowConfidence: () => (live ? {} : db.timetableLowConfidence),
   assignmentUncertain: () => (live ? [] : db.assignmentUncertain),
-  agendaSourceLabel: (kind: string) => db.agendaSourceLabel[kind] ?? '직접 추가',
+  // '막힌 작업 · 민영'처럼 시연용 이름이 섞인 라벨은 실제 모드에서 쓰지 않고 종류만 보여줘요.
+  agendaSourceLabel: (kind: string) => (live ? LIVE_AGENDA_LABEL[kind] ?? '' : db.agendaSourceLabel[kind] ?? '직접 추가'),
   conflictNote: (id: string | null) => (id && !live ? db.conflictNote[id] : id ? '이전 결정을 바꿨어요' : undefined),
-  freeGrid: () => db.freeGrid,
+  freeGrid: () => (live ? { hours: db.freeGrid.hours, counts: db.freeGrid.counts.map((row) => row.map(() => 0)) } : db.freeGrid),
   meetingVoters: (optionId: string) => (live ? [] : db.meetingVoters[optionId] ?? []),
   taskOrigin: (taskId: string) => (live ? undefined : db.taskOrigin[taskId]),
   aiStep: (stepId: string) => !live && db.aiSuggestedSteps.has(stepId),
   workload: () => (live ? [] : db.workload),
-  ruleNote: () => db.ruleNote,
+  ruleNote: () => (live ? undefined : db.ruleNote),
   readinessRemaining: (taskId: string) => (live ? undefined : db.readinessRemaining[taskId]),
   lateArrivals: (memberId: string) => (live ? undefined : db.lateArrivals[memberId]),
-  firstLogin: () => db.firstLogin,
-  kakaoNickname: () => db.kakaoNickname,
+  firstLogin: () => !live && db.firstLogin,
+  kakaoNickname: () => (live ? '' : db.kakaoNickname),
 };

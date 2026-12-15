@@ -16,6 +16,15 @@ npm run build    # 타입 검사 + 빌드
 - 화면은 `src/data/hooks.ts`의 훅만 쓰기 때문에 어느 쪽인지 몰라요.
 - 타입은 `tools/gen_types.py`로 openapi에서 만들었어요 (`src/api/types.ts`).
 
+## 로컬에서 실제 BE에 붙이기
+`/api` 요청을 `vite.config.ts` 프록시가 BE(`localhost:8080`)로 넘겨서, 브라우저에서는 FE와 API가 같은 출처(`localhost:5173`)로 보여요. 쿠키·CORS 설정이 따로 필요 없어요.
+
+1. BE 저장소에서 DB와 서버를 띄워요 (`docker compose up -d postgres` → `./gradlew bootRun --args='--spring.profiles.active=local'`).
+   BE 환경변수: `FRONTEND_ORIGIN=http://localhost:5173`, `FRONTEND_LOGIN_SUCCESS_URI=http://localhost:5173/#/profile`, `KAKAO_REDIRECT_URI=http://localhost:5173/api/v1/auth/kakao/callback`, `KAKAO_CLIENT_ID` 등.
+   카카오 개발자 콘솔의 Redirect URI에도 같은 주소를 등록해야 해요.
+2. `cp .env.example .env.local` 후 `npm run dev`.
+3. `VITE_API_BASE_URL`을 비우면 다시 시연 데이터로 돌아가요.
+
 ## 화면 (라우트는 해시 방식: `#/경로`)
 | 번호 | 화면 | 경로 | 파일 |
 | --- | --- | --- | --- |
@@ -53,4 +62,5 @@ npm run build    # 타입 검사 + 빌드
 - `Assignment`에 읽기 신뢰도(확신도) 필드가 없어요. 지금은 실제 API에서 중간 마감이 비어 있으면 "직접 입력"으로 안내해요.
 - `Job`에 진행률이 없어서 상태(대기·진행·완료)로 대략 보여줘요.
 - 리포트의 `evidenceEventIds`를 하나씩 조회하는 API가 없어서, 7-2 근거 기록은 할 일별 변경 근거(A065)로 보여줘요.
+- 실제 API의 Profile과 Member를 잇는 필드가 없어서 `myMemberId()`는 닉네임으로 내 멤버를 찾아요(방 안 닉네임은 유일). Member에 `isMe`나 `userId`가 생기면 그 값으로 바꿔요.
 - 할 일 배분안의 업무량(배정/가용 시간), 할 일이 생긴 회의, 판단 기록 일부는 API에 없어 시연 데이터에서만 보여요.

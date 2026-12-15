@@ -2,7 +2,7 @@
 import { useMemo, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, Screen, Segmented, type Tone } from '../components/ui';
-import { errorMessage } from '../api/client';
+import { USE_MOCK, errorMessage } from '../api/client';
 import type * as T from '../api/types';
 import {
   extras,
@@ -64,7 +64,9 @@ export function TaskAssignments({ roomId, meetingId }: { roomId: string; meeting
           </ul>
         </Card>
       )}
-      {!tasks.data && <Loading />}
+      {tasks.isError && <ErrorBox message={errorMessage(tasks.error)} onRetry={() => tasks.refetch()} />}
+      {!tasks.data && !tasks.isError && <Loading />}
+      {tasks.data && list.length === 0 && <p className="muted center">이번 회의에서 배분할 할 일이 아직 없어요.</p>}
       {list.map((t) => (
         <OfferCard key={t.id} roomId={roomId} task={t} members={members.data} />
       ))}
@@ -116,7 +118,8 @@ export function TaskBoard({ roomId }: { roomId: string }) {
   const members = useMembers(roomId);
   const [filter, setFilter] = useState<Filter>('ALL');
   const [day, setDay] = useState<string | null>(null);
-  const base = today() < '2026-11-25' ? '2026-11-25' : today();
+  // 시연용 데이터는 11/25 이후 날짜로 고정해서 보여주고, 실제 모드는 오늘부터 5일을 보여줘요.
+  const base = USE_MOCK && today() < '2026-11-25' ? '2026-11-25' : today();
   const days = useMemo(() => Array.from({ length: 5 }, (_, i) => {
     const d = new Date(Date.parse(base + 'T00:00:00+09:00') + i * 86400000);
     return toDateInput(d.toISOString());
@@ -157,7 +160,7 @@ export function TaskBoard({ roomId }: { roomId: string }) {
           const s = statusOf(t);
           const n = nameOf(members.data, t.assigneeMemberId);
           const done = t.steps.filter((x) => x.completedAt).length;
-          const late = -daysUntil(t.dueAt, s === 'LATE' && today() < t.dueAt.slice(0, 10) ? '2026-11-28' : today());
+          const late = -daysUntil(t.dueAt, USE_MOCK && s === 'LATE' && today() < t.dueAt.slice(0, 10) ? '2026-11-28' : today());
           const origin = extras.taskOrigin(t.id);
           return (
             <li key={t.id}>
@@ -222,7 +225,7 @@ export function TaskDetail({ roomId, taskId }: { roomId: string; taskId: string 
   const finishAll = async () => {
     for (const step of t.steps.filter((x) => !x.completedAt)) await toggle(step);
   };
-  const lateDays = s === 'LATE' ? Math.max(1, -daysUntil(t.dueAt, today() < t.dueAt.slice(0, 10) ? '2026-11-28' : today())) : 0;
+  const lateDays = s === 'LATE' ? Math.max(1, -daysUntil(t.dueAt, USE_MOCK && today() < t.dueAt.slice(0, 10) ? '2026-11-28' : today())) : 0;
   return (
     <Screen
       title=""
@@ -303,12 +306,12 @@ export function TaskNew({ roomId }: { roomId: string }) {
   const add = useAddTask(roomId);
   const assignment = useAssignment(roomId);
   const members = useMembers(roomId);
-  const [title, setTitle] = useState('발표 슬라이드 초안');
-  const [steps, setStepsState] = useState<string[]>(['문제 정의·시나리오 슬라이드', '데모 흐름 캡처', '기술 구성도', '팀원 검토 받기']);
+  const [title, setTitle] = useState(USE_MOCK ? '발표 슬라이드 초안' : '');
+  const [steps, setStepsState] = useState<string[]>(USE_MOCK ? ['문제 정의·시나리오 슬라이드', '데모 흐름 캡처', '기술 구성도', '팀원 검토 받기'] : ['']);
   const [assignee, setAssignee] = useState<string>('AGENT');
-  const [due, setDue] = useState('2026-12-12');
+  const [due, setDue] = useState(USE_MOCK ? '2026-12-12' : '');
   const [size, setSize] = useState('240');
-  const [rubricIds, setRubricIds] = useState<string[]>(['rb2']);
+  const [rubricIds, setRubricIds] = useState<string[]>(USE_MOCK ? ['rb2'] : []);
   const [suggesting, setSuggesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const rubric = (assignment.data?.confirmed ?? assignment.data?.draft)?.rubricItems ?? [];

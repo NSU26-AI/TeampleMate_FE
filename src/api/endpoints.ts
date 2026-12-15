@@ -101,19 +101,25 @@ export const api = {
     request<T.DevilCard>(`${r(roomId)}/meetings/${meetingId}/devil-cards/${cardId}/response`, { method: 'POST', body, idempotencyKey: idem() }), // A055
 
   // 할 일
-  tasks: (roomId: string, cursor?: string) => request<T.TaskPage>(`${r(roomId)}/tasks`, { query: { cursor } }), // A056
+  // A056: openapi의 선택 쿼리(limit, status, assigneeMemberId, overdue)까지 받는다. 기존 호출(cursor만)과 호환된다.
+  tasks: (
+    roomId: string,
+    cursor?: string,
+    filter?: { limit?: number; status?: T.Task['status']; assigneeMemberId?: string; overdue?: boolean },
+  ) => request<T.TaskPage>(`${r(roomId)}/tasks`, { query: { cursor, ...filter } }), // A056
   addTask: (roomId: string, body: T.TaskInput) => request<T.Task>(`${r(roomId)}/tasks`, { method: 'POST', body, idempotencyKey: idem() }), // A057
   task: (roomId: string, taskId: string) => request<T.Task>(`${r(roomId)}/tasks/${taskId}`), // A058
   updateTask: (roomId: string, taskId: string, body: T.TaskPatch) => request<T.Task>(`${r(roomId)}/tasks/${taskId}`, { method: 'PATCH', body }), // A059
   suggestSteps: (roomId: string, body: { title: string; description?: string }) =>
-    request<{ stepTexts: string[] }>(`${r(roomId)}/task-step-suggestions`, { method: 'POST', body, idempotencyKey: idem() }), // A060
+    request<{ stepTexts: string[] }>(`${r(roomId)}/task-step-suggestions`, { method: 'POST', body }), // A060 (openapi에 Idempotency-Key 없음)
   setSteps: (roomId: string, taskId: string, body: T.StepTexts) => request<T.Task>(`${r(roomId)}/tasks/${taskId}/steps`, { method: 'PUT', body }), // A061
   checkStep: (roomId: string, taskId: string, stepId: string, body: T.StepCheck) =>
     request<T.Task>(`${r(roomId)}/tasks/${taskId}/steps/${stepId}/completion`, { method: 'PUT', body }), // A062
   offers: (roomId: string, taskId: string) => request<T.AssignmentOffer[]>(`${r(roomId)}/tasks/${taskId}/assignment-offers`), // A063
   respondOffer: (roomId: string, taskId: string, offerId: string, body: T.OfferResponse) =>
     request<T.AssignmentOffer>(`${r(roomId)}/tasks/${taskId}/assignment-offers/${offerId}/response`, { method: 'POST', body, idempotencyKey: idem() }), // A064
-  taskEvents: (roomId: string, taskId: string) => request<T.TaskEventPage>(`${r(roomId)}/tasks/${taskId}/events`), // A065
+  taskEvents: (roomId: string, taskId: string, cursor?: string, limit?: number) =>
+    request<T.TaskEventPage>(`${r(roomId)}/tasks/${taskId}/events`, { query: { cursor, limit } }), // A065
 
   // 투표
   votes: (roomId: string) => request<T.VotePage>(`${r(roomId)}/votes`), // A066
@@ -121,14 +127,16 @@ export const api = {
   castBallot: (roomId: string, voteId: string, body: T.Ballot) => request<T.Vote>(`${r(roomId)}/votes/${voteId}/ballots/me`, { method: 'PUT', body }), // A068
 
   // 대화·고충
-  messages: (roomId: string, cursor?: string) => request<T.MessagePage>(`${r(roomId)}/messages`, { query: { cursor } }), // A070
+  messages: (roomId: string, cursor?: string, limit?: number) =>
+    request<T.MessagePage>(`${r(roomId)}/messages`, { query: { cursor, limit } }), // A070
   sendMessage: (roomId: string, body: T.MessageInput) => request<T.Message>(`${r(roomId)}/messages`, { method: 'POST', body, idempotencyKey: idem() }), // A071
-  privateMessages: (roomId: string) => request<T.MessagePage>(`${r(roomId)}/private-messages/me`), // A072
+  privateMessages: (roomId: string, cursor?: string, limit?: number) =>
+    request<T.MessagePage>(`${r(roomId)}/private-messages/me`, { query: { cursor, limit } }), // A072
   sendPrivateMessage: (roomId: string, body: T.MessageInput) =>
     request<T.Message>(`${r(roomId)}/private-messages/me`, { method: 'POST', body, idempotencyKey: idem() }), // A073
   approval: (roomId: string, approvalId: string) => request<T.Approval>(`${r(roomId)}/approvals/me/${approvalId}`), // A076
   respondApproval: (roomId: string, approvalId: string, body: T.ApprovalResponse) =>
-    request<T.Approval>(`${r(roomId)}/approvals/me/${approvalId}/response`, { method: 'PUT', body }), // A077
+    request<T.Approval>(`${r(roomId)}/approvals/me/${approvalId}/response`, { method: 'PUT', body, idempotencyKey: idem() }), // A077 (Idempotency-Key 필수)
   trace: (roomId: string, messageId: string) => request<T.Trace>(`${r(roomId)}/messages/${messageId}/trace`), // A078
 
   // 제출 전 점검·리포트

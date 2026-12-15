@@ -23,6 +23,7 @@ export function Readiness({ roomId }: { roomId: string }) {
   if (r.isError) return <Screen title="제출 전 점검" back={`/rooms/${roomId}`}><ErrorBox message={errorMessage(r.error)} onRetry={() => r.refetch()} /></Screen>;
   if (!r.data) return <Screen title="제출 전 점검" back={`/rooms/${roomId}`}><Loading /></Screen>;
   const items = r.data.items;
+  if (items.length === 0) return <Screen title="제출 전 점검" back={`/rooms/${roomId}`}><p className="muted center">점검할 평가 항목이 아직 없어요. 과제 안내문과 평가기준표를 먼저 확정해 주세요.</p></Screen>;
   const count = (s: string) => items.filter((i) => i.status === s).length;
   const deadline = (a.data?.confirmed ?? a.data?.draft)?.deadlineAt;
   const lacking = items.some((i) => i.status !== 'READY');
@@ -80,7 +81,9 @@ export function ReportScreen({ roomId, reportId }: { roomId: string; reportId: s
   if (report.isError) return <Screen title="기여 기록 리포트" back={`/rooms/${roomId}`}><ErrorBox message={errorMessage(report.error)} onRetry={() => report.refetch()} /></Screen>;
   if (!report.data) return <Screen title="기여 기록 리포트" back={`/rooms/${roomId}`}><Loading /></Screen>;
   const rp = report.data;
-  const me = rp.members.find((m) => m.memberId === myMemberId()) ?? rp.members[0];
+  // 시연용 데이터는 첫 멤버로 대신해도 되지만, 실제 모드에서 남의 기록을 내 것처럼 보여주면 안 돼요.
+  const me = rp.members.find((m) => m.memberId === myMemberId()) ?? (USE_MOCK ? rp.members[0] : undefined);
+  if (!me) return <Screen title="기여 기록 리포트" back={`/rooms/${roomId}`}><ErrorBox message="이 리포트에서 내 기록을 찾지 못했어요." onRetry={() => { members.refetch(); report.refetch(); }} /></Screen>;
   const explanation = text ?? me.explanation ?? '';
   const allConfirmed = rp.members.every((m) => m.confirmed);
   const late = extras.lateArrivals(me.memberId);
