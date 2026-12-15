@@ -73,7 +73,11 @@ export function AgentRoom({ roomId }: { roomId: string }) {
   const [traceFor, setTraceFor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
-  useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [messages.data?.length]);
+  // 중괄호 본문으로 써서 효과 함수가 값을 돌려주지 않게 해요. 화살표 식 본문이면 scrollIntoView의 반환값이
+  // 정리 함수로 취급되어 "destroy is not a function"으로 화면이 죽을 수 있어요.
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: 'end' });
+  }, [messages.data?.length]);
   const list = messages.data ?? [];
   let lastDay = '';
   return (
