@@ -651,7 +651,7 @@ export const useSendMessage = (roomId: string) =>
     return m;
   }, [['messages', roomId]]);
 export const useTrace = (roomId: string, messageId: string | null) =>
-  q(['trace', roomId, messageId], () => api.trace(roomId, messageId!), () => db.traces[messageId ?? ''] ?? db.traces.ms4, messageId !== null);
+  q(['trace', roomId, messageId], () => api.trace(roomId, messageId!), () => db.traces[messageId ?? ''] ?? db.traces.ms1, messageId !== null);
 export const usePrivateMessages = (roomId: string) => q(['private', roomId], () => api.privateMessages(roomId).then((p) => oldestFirst(p.items)), () => db.privateMessages, true, CHAT_POLL_MS);
 export const useSendPrivate = (roomId: string) =>
   useAct((b: T.MessageInput) => api.sendPrivateMessage(roomId, b), (b) => {

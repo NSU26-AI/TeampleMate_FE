@@ -31,8 +31,7 @@ import {
   useUtterances,
   isMock,
 } from '../data/hooks';
-import { addDays, formatDayWithWeekday, formatMonthDay, formatMonthDayPlain, formatShortDay, formatTime, fromDateInput, meetingWeekStart } from '../lib/date';
-import { today, toDateInput } from '../lib/date';
+import { addDays, formatDayWithWeekday, formatMonthDay, formatMonthDayPlain, formatShortDay, formatTime, fromDateInput, meetingWeekStart, today, toDateInput } from '../lib/date';
 import { navigate } from '../router';
 import { heatLegend } from '../lib/heat';
 import { agendaErrorMessage, slotTitle, voteButtonText, voteProgress } from '../lib/meetingLabels';

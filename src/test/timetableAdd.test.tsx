@@ -18,7 +18,7 @@ function setup(ui: React.ReactElement) {
 let savedEvents: T.ScheduleEvent[];
 beforeEach(() => {
   window.location.hash = '#/start';
-  savedEvents = db.timetable.events;
+  savedEvents = db.timetable.events.map((e) => ({ ...e }));
 });
 afterEach(() => {
   db.timetable.events = savedEvents;

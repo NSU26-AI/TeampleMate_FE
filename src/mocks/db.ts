@@ -298,24 +298,21 @@ export const db = {
     msg('ms1', 'FOLLOWUP', '민영님, API 명세서 진행은 어때요? 마감이 내일(11/27)이에요. 막힌 부분이 있으면 편하게 말해 주세요.', '2026-11-26T10:02:00+09:00', { traceAvailable: true }),
     msg('ms2', 'REPLY', '이번 주 자료구조 시험 때문에 거의 못 했어요. 누가 조금 나눠 주면 좋겠어요.', '2026-11-26T10:15:00+09:00', { senderKind: 'MEMBER', senderMemberId: 'm1' }),
     msg('ms3', 'REASSIGN_VOTE', '재배분 투표를 열었어요. 오늘 안에 골라 주세요.', '2026-11-26T10:16:00+09:00', { voteId: 'v1', traceAvailable: true }),
-    msg('ms4', 'RULE_PROPOSAL', '최근 회의 시작이 평균 20분 늦어졌어요. 다 같이 지킬 규칙을 하나 정해 볼까요?', '2026-11-27T21:00:00+09:00', { voteId: 'v2', traceAvailable: true }),
+    msg('ms4', 'RULE_PROPOSAL', '최근 회의 시작이 평균 20분 늦어졌어요. 다 같이 지킬 규칙을 하나 정해 볼까요?', '2026-11-27T21:00:00+09:00', { voteId: 'v2', traceAvailable: false }),
     msg('ms5', 'MEETING_PROPOSAL', '보류된 결정 1건, 막힌 작업 1건이 있어요. 이번 주에 짧게 회의할까요?', '2026-11-27T21:01:00+09:00', { traceAvailable: true }),
   ] as T.Message[],
+  // 팀 대화창의 판단 기록 예시. 팀 화면에서 열리는 기록이므로 고충 접수·유형 같은 단계는 넣지 않는다(PRD F-13).
+  // BE 도 규칙 투표 메시지(ms4)는 traceAvailable=false 로 두고 COMPLAINT_BATCH 실행의 기록은 404 로 막는다.
   traces: {
-    ms4: {
+    ms1: {
       trigger: 'HOURLY',
       steps: [
-        { sequence: 1, tool: '1:1 고충 접수', reasonSummary: '유형: 지각 · 원문은 본인만', resultSummary: '성공' },
-        { sequence: 2, tool: 'get_attendance_stats', reasonSummary: '최근 3회 회의 평균 20분 늦게 시작', resultSummary: '성공' },
-        { sequence: 3, tool: '규칙 제안 초안 작성', reasonSummary: '팀 매니저 에이전트가 선택지 2개를 만들었어요', resultSummary: '성공' },
-        { sequence: 4, tool: '검토 에이전트 · 1차', reasonSummary: '반려: “누가 말했는지 짐작돼요”', resultSummary: '거절: REVIEW_FAILED' },
-        { sequence: 5, tool: '다시 쓰기 (1/2)', reasonSummary: '팀 전체 평균·횟수로만 말하도록 고쳤어요', resultSummary: '성공' },
-        { sequence: 6, tool: '검토 에이전트 · 2차', reasonSummary: '통과: 추정 불가 · 지목 없음', resultSummary: '성공' },
-        { sequence: 7, tool: '말한 사람 확인', reasonSummary: '“이렇게 올릴게요” → 승인', resultSummary: '성공' },
-        { sequence: 8, tool: 'create_rule_vote', reasonSummary: '오후 9시 팀 대화창에 이름 없이 올렸어요', resultSummary: '성공' },
+        { sequence: 1, tool: 'list_risky_tasks', reasonSummary: '마감이 가까운데 진행률이 낮은 할 일을 찾았어요', resultSummary: '성공' },
+        { sequence: 2, tool: 'get_member_workload', reasonSummary: '담당자의 현재 업무량을 확인했어요', resultSummary: '성공' },
+        { sequence: 3, tool: 'send_message', reasonSummary: '하루 1회 한도 안에서 담당자에게 진행 상황을 물었어요', resultSummary: '성공' },
       ],
-      finalAction: 'create_rule_vote',
-      review: { passed: true, reasonCategory: null },
+      finalAction: 'send_message',
+      review: null,
     },
   } as Record<string, T.Trace>,
 
