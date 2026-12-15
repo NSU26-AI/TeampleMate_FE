@@ -12,7 +12,7 @@ export const api = {
   kakaoAuthorizeUrl: () => request<T.LoginUrl>('/api/v1/auth/kakao/authorize'), // A001
   logout: () => request<void>('/api/v1/auth/logout', { method: 'POST' }), // A005
   me: () => request<T.Profile>('/api/v1/users/me'), // A006
-  updateMe: (_body: T.ProfilePatch) => notInBackend<T.Profile>('프로필 저장(A007)'), // A007 NOT_IN_BACKEND
+  updateMe: (body: T.ProfilePatch) => request<T.Profile>('/api/v1/users/me', { method: 'PATCH', body }), // A007
 
   // 파일·작업
   uploadFile: (file: Blob, kind: T.Upload['kind'], roomId?: string) => {
