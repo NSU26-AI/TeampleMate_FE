@@ -6,7 +6,7 @@ import { Button, Card, Chip, ErrorBox, Loading, Notice, Ring, Screen, Segmented,
 import { api } from '../api/endpoints';
 import { USE_MOCK, errorMessage, refreshAccessToken } from '../api/client';
 import type * as T from '../api/types';
-import { TIMETABLE_DRAFT_KEY, extras, readTimetable, useAddScheduleEvent, useConfirmTimetable, useScheduleEvents, useTimetable, useTimetableById } from '../data/hooks';
+import { TIMETABLE_DRAFT_KEY, extras, readTimetable, retryTimetableRead, useAddScheduleEvent, useConfirmTimetable, useScheduleEvents, useTimetable, useTimetableById } from '../data/hooks';
 import { formatDayWithWeekday, formatFullDate, fromDateInput } from '../lib/date';
 import { navigate } from '../router';
 import '../styles/onboard.css';
@@ -218,6 +218,9 @@ export function TimetableReading() {
   const [elapsed, setElapsed] = useState(0);
   const startedAt = useRef(Date.now());
   const [error, setError] = useState<string | null>(null);
+  // 마지막으로 실패한 읽기 작업. "다시 읽기"(A011)는 이 작업의 ID로 재시도하고, "직접 입력하기"는 이 작업이 만든 초안을 열어요.
+  const [failedJob, setFailedJob] = useState<T.Job | null>(null);
+  const qc = useQueryClient();
   const cancelled = useRef(false);
   useEffect(() => {
     const timer = setInterval(() => {
@@ -231,24 +234,40 @@ export function TimetableReading() {
     }, 150);
     return () => clearInterval(timer);
   }, [serverPct]);
-  useEffect(() => {
+  /**
+   * 읽기 작업(처음 읽기 또는 다시 읽기)을 돌리고 결과를 화면에 반영해요.
+   * 진행 표시를 처음으로 되돌리고 시작하므로 "다시 읽기"도 같은 화면에서 이어져요.
+   */
+  const run = (task: (onProgress: (p: number) => void) => Promise<T.Job | null>) => {
     cancelled.current = false;
     startedAt.current = Date.now();
-    const fileId = sessionStorage.getItem('tm.timetableFile') ?? '';
-    readTimetable(fileId, (p) => !cancelled.current && setServerPct(p))
+    setError(null);
+    setFailedJob(null);
+    setServerPct(0);
+    setPct(0);
+    setElapsed(0);
+    task((p) => !cancelled.current && setServerPct(p))
       .then((job) => {
         if (cancelled.current) return;
-        if (job && job.status === 'FAILED') setError(job.manualEntryAvailable ? '사진을 읽지 못했어요. 직접 입력할 수 있어요.' : '사진을 읽지 못했어요. 다른 사진으로 다시 해주세요.');
-        else {
-          // 읽기 작업이 만든 시간표 초안 ID(A010 resourceId)를 기억해 두면 2-3 화면이 그 초안을 불러와요.
-          if (job?.resourceId) sessionStorage.setItem(TIMETABLE_DRAFT_KEY, job.resourceId);
+        if (job && job.status === 'FAILED') {
+          setFailedJob(job);
+          setError(job.manualEntryAvailable ? '사진을 읽지 못했어요. 다시 읽거나 직접 입력할 수 있어요.' : '사진을 읽지 못했어요. 다른 사진으로 다시 해주세요.');
+        } else {
+          // 읽기 작업이 만든 시간표 초안 ID(A010 resourceId)는 hooks의 rememberDraft가 이미 기억해 뒀어요(2-3이 그 초안을 불러와요).
+          // 같은 초안을 이미 연 적이 있으면(직접 입력으로 갔다가 돌아와 다시 읽은 경우) 캐시에 빈 초안이 남아 있으니 비워요.
+          qc.removeQueries({ queryKey: ['timetable', 'draft'] });
           // 링이 100%까지 차오르는 걸 잠깐 보여주고 넘어가요.
           setServerPct(100);
           setTimeout(() => !cancelled.current && navigate('/timetable/review', { replace: true }), 900);
         }
       })
       .catch((e) => !cancelled.current && setError(errorMessage(e)));
+  };
+  useEffect(() => {
+    const fileId = sessionStorage.getItem('tm.timetableFile') ?? '';
+    run((onProgress) => readTimetable(fileId, onProgress));
     return () => { cancelled.current = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 화면이 열릴 때 한 번만 읽기를 시작해요.
   }, []);
   const stage = pct < 10 ? 0 : pct < 40 ? 1 : pct < 80 ? 2 : 3;
   const steps = [
@@ -265,7 +284,17 @@ export function TimetableReading() {
       {error ? (
         <>
           <Notice title="시간표를 읽지 못했어요">{error}</Notice>
-          <Button variant="secondary" onClick={() => navigate('/timetable/review?manual=1')}>직접 입력하기</Button>
+          {failedJob ? (
+            <>
+              {/* A011: 같은 사진으로 다시 읽어요. 칸이 하나도 없는 실패 초안에서만 BE가 받아 줘요. */}
+              <Button onClick={() => run((onProgress) => retryTimetableRead(failedJob.id, onProgress))}>다시 읽기</Button>
+              {/* 실패한 작업이 만든 초안(칸 없음)을 2-3에서 열어 직접 채워요. 초안 ID는 이미 기억돼 있어요. */}
+              {failedJob.manualEntryAvailable && <Button variant="secondary" onClick={() => navigate('/timetable/review')}>직접 입력하기</Button>}
+            </>
+          ) : (
+            // 작업 자체를 못 만든 오류(네트워크 등)는 초안이 없어서 다시 사진부터 올려요.
+            <Button variant="secondary" onClick={() => navigate('/timetable/upload')}>사진 다시 올리기</Button>
+          )}
         </>
       ) : (
         <>
@@ -347,6 +376,7 @@ export function TimetableReview() {
   if (!tt.data) return <Screen title="이렇게 읽었어요" back="/timetable/upload"><Loading /></Screen>;
   const events = tt.data.events.filter((e) => e.kind === 'CLASS' && e.recurrence === 'WEEKLY');
   const unsure = events.filter((e) => low[e.id]);
+  // 칸은 서버 id가 아니라 BE가 정한 필드만 보내요(id를 빼요). 직접 추가한 칸의 임시 id(new-…)도 여기서 같이 빠져요.
   const save = async () => {
     setError(null);
     try {
@@ -372,11 +402,16 @@ export function TimetableReview() {
       <OnbMark id="2-3" />
       {unsure.length > 0 ? (
         <Notice tone="orange">수업 {events.length}개를 읽었어요. 주황 칸 {unsure.length}개는 흐려서 확인이 필요해요.</Notice>
+      ) : events.length === 0 ? (
+        // 못 읽었거나 사진이 잘린 경우에도 직접 채울 수 있게 안내해요(PRD F-02).
+        <p className="lead">읽은 수업이 없어요. 아래 '수업 칸 추가'로 직접 채워 주세요.</p>
       ) : (
         <p className="lead">수업 {events.length}개를 읽었어요.</p>
       )}
       {error && <Notice title="저장하지 못했어요">{error}</Notice>}
       <TimetableGrid events={events} low={low} onSelect={(id) => navigate(`/timetable/class/${id}`)} />
+      {/* PRD F-02: 칸을 추가할 수 있어요. 수정 때 쓰는 2-4 시트를 추가 모드(/timetable/class/new)로 열어요. */}
+      <Button variant="secondary" icon="plus" onClick={() => navigate(`/timetable/class/${NEW_CLASS_ID}`)}>수업 칸 추가</Button>
       {/* 수업 외 일정(A016~A019)은 백엔드에 없어서 화면을 옮기지 않고 안내만 보여줘요. */}
       <button type="button" className="card other-events" onClick={comingSoon}>
         <span className="other-events__icon"><Icon name="plus" size={18} /></span>
@@ -395,18 +430,31 @@ function describeOther(e: T.ScheduleEvent) {
 }
 
 // ── 2-4 ───────────────────────────────────────────────
+/** 주소 /timetable/class/new 로 열면 수정이 아니라 '새 칸 추가' 모드예요(수정 때 쓰는 시트를 그대로 다시 써요). */
+const NEW_CLASS_ID = 'new';
+/** 새로 만든 칸의 임시 id. 서버 id와 겹치지 않게 접두어를 붙이고, 확정(A015)을 보낼 때 id를 모두 빼서 서버에는 가지 않아요. */
+let newClassSeq = 0;
+const newClassId = () => `new-${Date.now()}-${++newClassSeq}`;
+/** 추가 시트의 처음 값: 월요일 9시 ~ 10시 30분. 과목명만 비어 있어서 적기 전에는 저장할 수 없어요. */
+const blankClass = (): T.ScheduleEvent => ({ id: '', kind: 'CLASS', title: '', recurrence: 'WEEKLY', dayOfWeek: 1, startTime: '09:00', endTime: '10:30', timezone: 'Asia/Seoul' });
+
 export function TimetableClassEdit({ classId }: { classId: string }) {
   const { tt, update } = useTimetableDraft();
-  const ev = tt.data?.events.find((e) => e.id === classId);
-  const low = extras.lowConfidence()[classId];
-  const [form, setForm] = useState<T.ScheduleEvent | null>(null);
+  const adding = classId === NEW_CLASS_ID;
+  const ev = adding ? undefined : tt.data?.events.find((e) => e.id === classId);
+  const low = adding ? undefined : extras.lowConfidence()[classId];
+  const [form, setForm] = useState<T.ScheduleEvent | null>(() => (adding ? blankClass() : null));
   useEffect(() => { if (ev && !form) setForm({ ...ev, title: low?.readTitle ?? ev.title }); }, [ev, form, low]);
-  if (!tt.data) return <Screen title="수업 칸 수정" back="/timetable/review"><Loading /></Screen>;
-  if (!ev) return <Screen title="수업 칸 수정" back="/timetable/review"><Notice title="이 수업 칸을 찾지 못했어요" /></Screen>;
-  if (!form) return <Screen title="수업 칸 수정" back="/timetable/review"><Loading /></Screen>;
+  const sheetTitle = adding ? '수업 칸 추가' : '수업 칸 수정';
+  if (!tt.data) return <Screen title={sheetTitle} back="/timetable/review"><Loading /></Screen>;
+  if (!adding && !ev) return <Screen title={sheetTitle} back="/timetable/review"><Notice title="이 수업 칸을 찾지 못했어요" /></Screen>;
+  if (!form) return <Screen title={sheetTitle} back="/timetable/review"><Loading /></Screen>;
   const valid = form.title.trim() && form.startTime && form.endTime && form.startTime < form.endTime;
   const done = () => {
-    update((list) => list.map((e) => (e.id === classId ? { ...form, title: form.title.trim() } : e)));
+    const saved = { ...form, title: form.title.trim() };
+    // 추가 모드는 새 임시 id로 목록 끝에 더하고, 수정 모드는 같은 id의 칸을 바꿔요.
+    if (adding) update((list) => [...list, { ...saved, id: newClassId() }]);
+    else update((list) => list.map((e) => (e.id === classId ? saved : e)));
     if (low) delete extras.lowConfidence()[classId];
     navigate('/timetable/review');
   };
@@ -424,10 +472,10 @@ export function TimetableClassEdit({ classId }: { classId: string }) {
         <TimetableGrid events={tt.data.events.filter((e) => e.kind === 'CLASS' && e.recurrence === 'WEEKLY')} low={extras.lowConfidence()} />
       </div>
       <div className="slot-scrim" onClick={back} />
-      <section className="slot" role="dialog" aria-modal="true" aria-label="수업 칸 수정">
+      <section className="slot" role="dialog" aria-modal="true" aria-label={sheetTitle}>
         <div className="slot__handle" aria-hidden="true" />
         <div className="slot__head">
-          <h2>수업 칸 수정</h2>
+          <h2>{sheetTitle}</h2>
           {low && <span className="slot-chip">AI 확신도 {low.confidence}%</span>}
         </div>
         {low && (
@@ -462,7 +510,8 @@ export function TimetableClassEdit({ classId }: { classId: string }) {
           <input value={form.location ?? ''} onChange={(e) => setForm({ ...form, location: e.target.value })} />
         </label>
         <div className="slot__actions">
-          <Button variant="danger" onClick={remove}>삭제</Button>
+          {/* 추가 모드에는 지울 칸이 없어서 삭제 대신 취소(저장 없이 닫기)를 둬요. */}
+          {adding ? <Button variant="secondary" onClick={back}>취소</Button> : <Button variant="danger" onClick={remove}>삭제</Button>}
           <Button onClick={done} disabled={!valid}>저장</Button>
         </div>
       </section>
