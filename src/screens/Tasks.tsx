@@ -4,7 +4,7 @@ import { useMemo, useState } from 'react';
 import '../styles/tasks.css';
 import { Icon } from '../components/Icon';
 import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, Screen, Segmented, type Tone } from '../components/ui';
-import { errorMessage } from '../api/client';
+import { USE_MOCK, errorMessage } from '../api/client';
 import type * as T from '../api/types';
 import {
   extras,
@@ -339,12 +339,15 @@ export function TaskNew({ roomId }: { roomId: string }) {
   const add = useAddTask(roomId);
   const assignment = useAssignment(roomId);
   const members = useMembers(roomId);
-  const [title, setTitle] = useState('발표 슬라이드 초안');
-  const [steps, setStepsState] = useState<string[]>(['문제 정의·시나리오 슬라이드', '데모 흐름 캡처', '기술 구성도', '팀원 검토 받기']);
+  // 시안의 예시 값(제목·단계·마감 2026-12-12·평가 항목 'rb2')은 시연(mock) 모드에서만 미리 채워요.
+  // 실서버(live)에서는 그대로 보내면 안 돼요: 'rb2'는 숫자 ID가 아니라 BE가 400으로 거절하고(TaskInput.rubricItemIds),
+  // 마감 2026-12-12는 이미 지난 날짜라 만들자마자 지연 상태가 돼요. 그래서 live는 빈 값으로 시작해요.
+  const [title, setTitle] = useState(USE_MOCK ? '발표 슬라이드 초안' : '');
+  const [steps, setStepsState] = useState<string[]>(USE_MOCK ? ['문제 정의·시나리오 슬라이드', '데모 흐름 캡처', '기술 구성도', '팀원 검토 받기'] : ['']);
   const [assignee, setAssignee] = useState<string>('AGENT');
-  const [due, setDue] = useState('2026-12-12');
+  const [due, setDue] = useState(USE_MOCK ? '2026-12-12' : '');
   const [size, setSize] = useState('240');
-  const [rubricIds, setRubricIds] = useState<string[]>(['rb2']);
+  const [rubricIds, setRubricIds] = useState<string[]>(USE_MOCK ? ['rb2'] : []);
   const [suggesting, setSuggesting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const rubric = (assignment.data?.confirmed ?? assignment.data?.draft)?.rubricItems ?? [];
@@ -358,8 +361,12 @@ export function TaskNew({ roomId }: { roomId: string }) {
       setSuggesting(false);
     }
   };
-  const valid = title.trim() && due && steps.filter((s) => s.trim()).length > 0;
+  // 필수 입력: 제목, 마감일, 내용이 있는 세부 단계 1개 이상. 비어 있는 항목은 이름을 모아 안내해요.
+  // (BE는 지난 마감도 받아 주므로 FE에서 과거 날짜를 막지 않아요. 날짜를 비우는 것만 막아요.)
+  const missing = [!title.trim() && '제목', !due && '마감일', steps.filter((s) => s.trim()).length === 0 && '세부 단계'].filter(Boolean) as string[];
+  const valid = missing.length === 0;
   const submit = async () => {
+    if (!valid) return;
     setError(null);
     try {
       await add.mutateAsync({
@@ -377,7 +384,10 @@ export function TaskNew({ roomId }: { roomId: string }) {
     }
   };
   // 담당자 카드에 보이는 현재 선택 값의 이름
-  const assigneeLabel = assignee === 'AGENT' ? '에이전트에게 맡기기' : nameOf(members.data, assignee) || '에이전트에게 맡기기';
+  // 담당자를 고르지 않으면 FE가 proposeToMemberId를 생략하고, BE(createManual)는 제안도 에이전트 실행도 하지 않아 미배정으로 남아요.
+  // 그래서 live에서는 "에이전트가 제안해요"라고 하지 않고 사실대로 보여줘요. 시연(mock)은 시안 문구를 유지해요.
+  const noAssignee = USE_MOCK ? '에이전트에게 맡기기' : '담당자 없이 만들기 (미배정)';
+  const assigneeLabel = assignee === 'AGENT' ? noAssignee : nameOf(members.data, assignee) || noAssignee;
   // 평가 항목은 시안처럼 한 개를 고르는 드롭다운이에요(고르지 않으면 빈 배열).
   const rubricLabel = rubric.find((r) => r.id && rubricIds[0] === r.id);
   return (
@@ -408,12 +418,12 @@ export function TaskNew({ roomId }: { roomId: string }) {
       <label className="card task-pick">
         <span className="task-tile" aria-hidden="true"><Icon name="sparkle" size={20} /></span>
         <span className="task-pick__text">
-          <span className="task-box__label">담당자 · 비우면 에이전트가 이유와 함께 제안해요</span>
+          <span className="task-box__label">{USE_MOCK ? '담당자 · 비우면 에이전트가 이유와 함께 제안해요' : '담당자 · 담당자 없이 만들면 미배정으로 남아요'}</span>
           <strong className="ellipsis">{assigneeLabel}</strong>
         </span>
         <Chevron />
         <select className="task-pick__native" aria-label="담당자" value={assignee} onChange={(e) => setAssignee(e.target.value)}>
-          <option value="AGENT">에이전트에게 맡기기</option>
+          <option value="AGENT">{noAssignee}</option>
           {(members.data ?? []).map((m) => <option key={m.id} value={m.id}>{m.nickname}</option>)}
         </select>
       </label>
@@ -443,6 +453,7 @@ export function TaskNew({ roomId }: { roomId: string }) {
       <Field label="크기 (예상 시간)">
         <Segmented label="크기" options={SIZES} value={size} onChange={setSize} />
       </Field>
+      {!valid && <p className="muted small" role="note">{missing.join(', ')}을(를) 입력해 주세요.</p>}
       {error && <Notice title="추가하지 못했어요">{error}</Notice>}
     </Screen>
   );
