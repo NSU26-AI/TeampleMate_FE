@@ -2,25 +2,18 @@
 // 5-1 회의 준비·동의·출석, 5-2 녹음 파일 올리기, 5-3 회의 녹음, 5-4 회의 정리 중, 5-5 회의록
 import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
-import { AgentBubble, Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, Screen, Segmented, Sheet } from '../components/ui';
+import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, Screen, Segmented, Sheet } from '../components/ui';
 import { api } from '../api/endpoints';
-<<<<<<< HEAD
 import { ApiError, USE_MOCK, errorMessage } from '../api/client';
-=======
-import { API_BASE_URL, USE_MOCK, errorMessage } from '../api/client';
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
 import type * as T from '../api/types';
 import {
   extras,
   myMemberId,
   processRecording,
   useCandidates,
-<<<<<<< HEAD
   useConfirmMeeting,
   useResolveVote,
   rememberMeetingVote,
-=======
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   useCastBallot,
   useCheckIn,
   useConfirmMinutes,
@@ -36,10 +29,7 @@ import {
   useRespondDevil,
   useUpdateAgenda,
   useUtterances,
-<<<<<<< HEAD
   isMock,
-=======
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
 } from '../data/hooks';
 import { addDays, formatDayWithWeekday, formatMonthDay, formatMonthDayPlain, formatShortDay, formatTime, fromDateInput, meetingWeekStart } from '../lib/date';
 import { navigate } from '../router';
@@ -89,7 +79,6 @@ export function MeetingFind({ roomId }: { roomId: string }) {
       if (!USE_MOCK) {
         const m = await api.createMeeting(roomId, { expectedMemberIds: memberIds });
         const cands = await api.searchCandidates(roomId, m.id, { from, to, durationMinutes: Number(duration), dayStart: DAY_START, dayEnd: DAY_END, includeWeekends: false });
-<<<<<<< HEAD
         if (cands.length === 0) throw new Error('이 주에는 모두 비는 시간이 없어요. 다른 주나 더 짧은 시간으로 찾아 주세요.');
         // 투표 마감은 후보가 가장 먼저 만료되는 시각보다 늦으면 안 돼요(백엔드 A041 규칙).
         const earliest = cands.map((c) => c.expiresAt).filter(Boolean).sort()[0];
@@ -97,30 +86,22 @@ export function MeetingFind({ roomId }: { roomId: string }) {
         const closesAt = earliest && earliest < dayLater ? earliest : dayLater;
         const vote = await api.createTimeVote(roomId, m.id, { candidateIds: cands.map((c) => c.id), closesAt });
         rememberMeetingVote(m.id, cands, vote.id);
-=======
-        await api.createTimeVote(roomId, m.id, { candidateIds: cands.map((c) => c.id), closesAt: cands[0]?.expiresAt ?? new Date(Date.now() + 86400000).toISOString() });
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
         navigate(`/rooms/${roomId}/meetings/${m.id}/vote`);
         return;
       }
       navigate(`/rooms/${roomId}/meetings/m1/vote`);
     } catch (e) {
-<<<<<<< HEAD
       setError(e instanceof Error && !(e instanceof ApiError) ? e.message : errorMessage(e));
-=======
-      setError(errorMessage(e));
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
       setBusy(false);
     }
   };
   return (
-    <Screen title="회의 시간 찾기" back={`/rooms/${roomId}`} footer={<Button onClick={find} disabled={busy}>후보 시간 찾기</Button>}>
-      <div className="row row--between">
+    <Screen title="회의 시간 찾기" back={`/rooms/${roomId}`} footer={<Button icon="sparkle" onClick={find} disabled={busy}>후보 시간 찾기</Button>}>
+      {/* 시안 4-1: 지난주 ‹ · 날짜(가운데) · › 다음 주 */}
+      <div className="week-nav">
+        <button type="button" className="icon-btn" aria-label="지난주" disabled={week === 0} onClick={() => setWeek((w) => Math.max(0, w - 1))}><Icon name="chevron-left" size={18} /></button>
         <strong>{formatMonthDayPlain(monday)} – {formatMonthDayPlain(friday)}</strong>
-        <span className="row" style={{ gap: 4 }}>
-          <button type="button" className="icon-btn" aria-label="지난주" disabled={week === 0} onClick={() => setWeek((w) => Math.max(0, w - 1))}><Icon name="chevron-left" size={16} /></button>
-          <button type="button" className="icon-btn" aria-label="다음 주" onClick={() => setWeek((w) => w + 1)}><Icon name="chevron-right" size={16} /></button>
-        </span>
+        <button type="button" className="icon-btn" aria-label="다음 주" onClick={() => setWeek((w) => w + 1)}><Icon name="chevron-right" size={18} /></button>
       </div>
       <Card>
         {busySlots.isError ? <ErrorBox message={errorMessage(busySlots.error)} onRetry={() => busySlots.refetch()} /> : <FreeHeat grid={liveGrid} total={USE_MOCK ? 3 : memberIds.length || 3} />}
@@ -133,13 +114,10 @@ export function MeetingFind({ roomId }: { roomId: string }) {
       <Field label="회의 길이">
         <Segmented label="회의 길이" options={[{ value: '30', label: '30분' }, { value: '60', label: '1시간' }, { value: '90', label: '1시간 30분' }]} value={duration} onChange={setDuration} />
       </Field>
-      <Card className="card--flat row">
-        <span className="icon-circle"><Icon name="clock" size={16} /></span>
-        <span className="grow">
-          <strong className="small">대면 회의 · 선호 시간대</strong>
-          <span className="muted small" style={{ display: 'block' }}>평일 {DAY_START} – {DAY_END}</span>
-        </span>
-      </Card>
+      <div className="pref-line">
+        <span>대면 회의 · 선호 시간대</span>
+        <strong>평일 {DAY_START} – {DAY_END}</strong>
+      </div>
       {error && <Notice title="후보를 찾지 못했어요">{error}</Notice>}
     </Screen>
   );
@@ -147,92 +125,61 @@ export function MeetingFind({ roomId }: { roomId: string }) {
 
 // ── 4-2 ───────────────────────────────────────────────
 export function MeetingVote({ roomId, meetingId }: { roomId: string; meetingId: string }) {
-<<<<<<< HEAD
   const vote = useMeetingVote(roomId, meetingId);
   const cands = useCandidates(meetingId);
   const members = useMembers(roomId);
   const cast = useCastBallot(roomId);
   const resolve = useResolveVote(roomId);
-=======
-  const vote = useMeetingVote(roomId);
-  const cands = useCandidates();
-  const members = useMembers(roomId);
-  const cast = useCastBallot(roomId);
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   const [pick, setPick] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   if (vote.isError) return <Screen title="회의 시간 투표" back={`/rooms/${roomId}`}><ErrorBox message={errorMessage(vote.error)} onRetry={() => vote.refetch()} /></Screen>;
   if (!vote.data) return <Screen title="회의 시간 투표" back={`/rooms/${roomId}`}><Loading /></Screen>;
   const v = vote.data;
   const selected = pick ?? v.myOptionId ?? v.options[0]?.id;
-<<<<<<< HEAD
   const voted = (members.data ?? []).filter((m) => extras.meetingVoters(v.options.map((o) => o.id).join()).length >= 0 && v.options.some((o) => extras.meetingVoters(o.id).includes(m.id)));
   const total = members.data?.length ?? 3;
-=======
-  // 시연용 데이터는 누가 골랐는지 알고 있고, 실제 API는 표 수(count)만 줘서 합계로 세요.
-  const voted = USE_MOCK
-    ? (members.data ?? []).filter((m) => v.options.some((o) => extras.meetingVoters(o.id).includes(m.id))).length
-    : v.options.reduce((a, o) => a + o.count, 0);
-  const total = members.data?.length ?? 0;
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   const label = (c: T.Candidate | undefined) => {
     if (!c) return '';
     if (c.relaxation === 'SHORTEN') return `${Math.round((Date.parse(c.endsAt) - Date.parse(c.startsAt)) / 60000)}분으로 단축`;
     if (c.relaxation === 'LATE_JOIN' && c.lateJoinAt) {
       const n = nameOf(members.data, c.lateMemberId);
       const late = (Date.parse(c.lateJoinAt) - Date.parse(c.startsAt)) / 60000;
-<<<<<<< HEAD
       return late >= 30 && c.lateMemberId === myMemberId(roomId) ? `${n}님 ${late}분 늦게 합류` : `${n}님 ${formatTime(c.lateJoinAt)} 합류`;
-=======
-      return late >= 30 && c.lateMemberId === myMemberId() ? `${n}님 ${late}분 늦게 합류` : `${n}님 ${formatTime(c.lateJoinAt)} 합류`;
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
     }
     return '모두 참석';
   };
   const opt = v.options.find((o) => o.id === selected);
-<<<<<<< HEAD
   const isOwner = (members.data ?? []).some((m) => m.id === myMemberId(roomId) && m.role === 'OWNER');
   const needsPick = !isMock && v.status !== 'OPEN' && v.needsOwnerResolution && isOwner;
   const closed = !isMock && v.status !== 'OPEN' && !needsPick;
-=======
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   const submit = async () => {
     if (!selected) return;
     setError(null);
     try {
-<<<<<<< HEAD
       // 투표가 마감됐고 동률이면 방장이 골라요(A069). 아니면 내 표를 넣어요(A068).
       if (needsPick) await resolve.mutateAsync({ voteId: v.id, optionId: selected });
       else await cast.mutateAsync({ voteId: v.id, optionId: selected });
-=======
-      await cast.mutateAsync({ voteId: v.id, optionId: selected });
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
       navigate(`/rooms/${roomId}/meetings/${meetingId}/confirmed`);
     } catch (e) {
       setError(errorMessage(e));
     }
   };
   return (
-<<<<<<< HEAD
     <Screen title="회의 시간 투표" back={`/rooms/${roomId}/meetings/new`} footer={
       closed ? <Button onClick={() => navigate(`/rooms/${roomId}/meetings/${meetingId}/confirmed`)}>결과 보기</Button>
       : <Button onClick={submit} disabled={!selected || cast.isPending || resolve.isPending}>{needsPick ? '이 시간으로 정하기' : opt ? `${opt.label.split(' · ')[0].split(' ')[0]} ${opt.label.split(' · ')[1]?.split(' ')[0] ?? ''}에 투표하기` : '투표하기'}</Button>
     }>
       {needsPick && <Notice title="표가 같아서 방장이 골라야 해요">한 곳을 골라 정해 주세요.</Notice>}
       {closed && <Notice title="투표가 끝났어요">결과 보기에서 정해진 시간을 확인할 수 있어요.</Notice>}
-      <AgentBubble>세 명이 모두 비는 1시간이 이번 주엔 없어요. 조건을 조금씩 풀어서 후보 {v.options.length}개를 찾았어요.</AgentBubble>
+      <div className="vote-note">
+        <span className="vote-note__ai" aria-hidden="true">AI</span>
+        <p className="vote-note__body" style={{ margin: 0 }}>{USE_MOCK ? '세 명이 모두 비는 1시간이 이번 주엔 없어요. 조건을 조금씩 풀어서 ' : ''}후보 {v.options.length}개를 찾았어요.</p>
+      </div>
       <div className="row row--between small">
         <span className="muted">투표 마감 {formatDayWithWeekday(v.closesAt)} {formatTime(v.closesAt)}</span>
         <strong className="num">{voted.length} / {total}명 투표</strong>
-=======
-    <Screen title="회의 시간 투표" back={`/rooms/${roomId}/meetings/new`} footer={<Button onClick={submit} disabled={!selected || cast.isPending}>{opt ? `${opt.label.split(' · ')[0].split(' ')[0]} ${opt.label.split(' · ')[1]?.split(' ')[0] ?? ''}에 투표하기` : '투표하기'}</Button>}>
-      <AgentBubble>{USE_MOCK ? '세 명이 모두 비는 1시간이 이번 주엔 없어요. 조건을 조금씩 풀어서 ' : ''}후보 {v.options.length}개를 찾았어요.</AgentBubble>
-      <div className="row row--between small">
-        <span className="muted">투표 마감 {formatDayWithWeekday(v.closesAt)} {formatTime(v.closesAt)}</span>
-        <strong className="num">{voted} / {total || '–'}명 투표</strong>
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
       </div>
-      <ul className="list" role="radiogroup" aria-label="회의 후보">
+      <ul className="vote-list" role="radiogroup" aria-label="회의 후보">
         {v.options.map((o) => {
           const c = cands.data?.find((x) => x.id === o.id);
           const voters = extras.meetingVoters(o.id);
@@ -240,14 +187,17 @@ export function MeetingVote({ roomId, meetingId }: { roomId: string; meetingId: 
           return (
             <li key={o.id}>
               <button type="button" role="radio" aria-checked={on} className={`card option${on ? ' option--on' : ''}`} onClick={() => setPick(o.id)}>
-                <span className={`radio${on ? ' radio--on' : ''}`} aria-hidden="true" />
-                <span className="grow stack" style={{ gap: 4 }}>
+                <span className="grow stack" style={{ gap: 8, minWidth: 0 }}>
                   <strong>{o.label}</strong>
                   {c && <Chip tone={c.relaxation === 'NONE' ? 'ok' : 'warn'}>{label(c)}</Chip>}
                 </span>
-                <span className="stack" style={{ alignItems: 'flex-end', gap: 4 }}>
-                  <span className="avatars">{voters.map((id) => <Avatar key={id} name={nameOf(members.data, id)} size={22} tone={avatarTone(id)} />)}</span>
-                  <span className="muted small num">{o.count}표</span>
+                {/* 시안: 오른쪽 위에 라디오, 그 아래에 투표한 사람 아바타와 표 수 */}
+                <span className="stack" style={{ alignItems: 'flex-end', gap: 10 }}>
+                  <span className={`radio${on ? ' radio--on' : ''}`} aria-hidden="true" />
+                  <span className="row" style={{ gap: 6 }}>
+                    <span className="avatars">{voters.map((id) => <Avatar key={id} name={nameOf(members.data, id)} size={22} tone={avatarTone(id)} />)}</span>
+                    <span className="muted small num">{o.count}표</span>
+                  </span>
                 </span>
               </button>
             </li>
@@ -263,72 +213,16 @@ export function MeetingVote({ roomId, meetingId }: { roomId: string; meetingId: 
 export function MeetingConfirmed({ roomId, meetingId }: { roomId: string; meetingId: string }) {
   const meeting = useMeeting(roomId, meetingId);
   const members = useMembers(roomId);
-<<<<<<< HEAD
   const cands = useCandidates(meetingId);
   const update = useUpdateAgenda(roomId, meetingId);
-  const confirm = useConfirmMeeting(roomId, meetingId);
-  const [place, setPlace] = useState('');
+  const confirmMeeting = useConfirmMeeting(roomId, meetingId);
   const [confirmError, setConfirmError] = useState<string | null>(null);
+  const [placeDraft, setPlaceDraft] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const [text, setText] = useState('');
   const [calError, setCalError] = useState<string | null>(null);
   if (!meeting.data) return <Screen title="" back={`/rooms/${roomId}`}><Loading /></Screen>;
   const m = meeting.data;
-  const isOwner = (members.data ?? []).some((x) => x.id === myMemberId(roomId) && x.role === 'OWNER');
-  // 백엔드 흐름: VOTING(투표 중) → 마감되면 시간이 채워짐 → 방장이 확정(A042) → SCHEDULED
-  const waitingVote = !isMock && m.status === 'VOTING' && !m.startsAt;
-  const waitingOwner = !isMock && (m.status === 'VOTING' || m.status === 'DRAFT') && !!m.startsAt;
-  const doConfirm = async () => {
-    setConfirmError(null);
-    try {
-      await confirm.mutateAsync({ version: m.version, location: place.trim() || undefined, agendaItems: m.agendaItems.map((a) => a.text) });
-    } catch (e) {
-      setConfirmError(errorMessage(e));
-    }
-  };
-  if (waitingVote || waitingOwner) {
-    return (
-      <Screen
-        title="회의 시간"
-        back={`/rooms/${roomId}`}
-        footer={
-          waitingOwner && isOwner ? (
-            <Button onClick={doConfirm} disabled={confirm.isPending}>이 시간으로 회의 확정하기</Button>
-          ) : (
-            <Button variant="secondary" onClick={() => navigate(`/rooms/${roomId}`)}>방 홈으로</Button>
-          )
-        }
-      >
-        {waitingVote ? (
-          <Notice title="투표가 아직 진행 중이에요">마감되면 가장 많이 고른 시간이 정해지고, 이 화면에 바로 나와요.</Notice>
-        ) : (
-          <>
-            <Card className="card--hero">
-              <strong className="hero__text">{`${formatMonthDay(m.startsAt!)} ${formatTime(m.startsAt!)} – ${formatTime(m.endsAt ?? m.startsAt!)}`}</strong>
-              <span className="row small"><Icon name="users" size={14} />{(members.data ?? []).map((x) => x.nickname).join(', ')}</span>
-            </Card>
-            {isOwner ? (
-              <Card title="장소" desc="비워 두면 장소 미정으로 확정돼요">
-                <input className="field" value={place} maxLength={200} placeholder="예: 도서관 3층 스터디룸" onChange={(e) => setPlace(e.target.value)} />
-              </Card>
-            ) : (
-              <Notice title="방장이 확정하면 알려 드려요">투표로 시간이 정해졌고, 방장의 확정을 기다리고 있어요.</Notice>
-            )}
-            {confirmError && <Notice title="회의를 확정하지 못했어요">{confirmError}</Notice>}
-          </>
-        )}
-      </Screen>
-    );
-  }
-=======
-  const cands = useCandidates();
-  const update = useUpdateAgenda(roomId, meetingId);
-  const [adding, setAdding] = useState(false);
-  const [text, setText] = useState('');
-  if (meeting.isError) return <Screen title="" back={`/rooms/${roomId}`}><ErrorBox message={errorMessage(meeting.error)} onRetry={() => meeting.refetch()} /></Screen>;
-  if (!meeting.data) return <Screen title="" back={`/rooms/${roomId}`}><Loading /></Screen>;
-  const m = meeting.data;
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   const late = cands.data?.find((c) => c.startsAt === m.startsAt && c.relaxation === 'LATE_JOIN');
   const addItem = async () => {
     const t = text.trim();
@@ -337,7 +231,18 @@ export function MeetingConfirmed({ roomId, meetingId }: { roomId: string; meetin
     setText('');
     setAdding(false);
   };
-<<<<<<< HEAD
+  // 투표가 끝나면 서버는 채택된 시간(startsAt)만 기록하고 회의는 VOTING으로 둬요. 방장이 확정(A042)해야 SCHEDULED가 돼요.
+  const iAmOwner = (members.data ?? []).some((x) => x.id === myMemberId() && x.role === 'OWNER');
+  const needsConfirm = Boolean(m.startsAt) && m.status === 'VOTING';
+  const doConfirm = async () => {
+    setConfirmError(null);
+    try {
+      const place = (placeDraft ?? m.location ?? '').trim();
+      await confirmMeeting.mutateAsync({ version: m.version, ...(place ? { location: place } : {}) });
+    } catch (e) {
+      setConfirmError(errorMessage(e));
+    }
+  };
   const calendar = async () => {
     if (USE_MOCK) return;
     setCalError(null);
@@ -346,45 +251,63 @@ export function MeetingConfirmed({ roomId, meetingId }: { roomId: string; meetin
     } catch (e) {
       setCalError(errorMessage(e));
     }
-=======
-  const calendar = () => {
-    if (USE_MOCK) return;
-    window.open(API_BASE_URL + api.calendarUrl(roomId, meetingId), '_blank');
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   };
   return (
     <Screen
       bare
       footer={
         <div className="btn-row">
-          <Button variant="secondary" icon="calendar" onClick={calendar}>캘린더에 추가</Button>
-          <Button onClick={() => navigate(`/rooms/${roomId}`)}>방 홈으로</Button>
+          {needsConfirm && iAmOwner ? (
+            <Button onClick={doConfirm} disabled={confirmMeeting.isPending}>이 시간으로 확정하기</Button>
+          ) : (
+            <>
+              <Button variant="secondary" icon="calendar" onClick={calendar} disabled={needsConfirm}>캘린더에 추가</Button>
+              <Button onClick={() => navigate(`/rooms/${roomId}`)}>방 홈으로</Button>
+            </>
+          )}
         </div>
       }
     >
+      <button type="button" className="confirm-close" aria-label="닫기" onClick={() => navigate(`/rooms/${roomId}`)}><Icon name="x" size={22} /></button>
       <div className="done-hero">
         <span className="done-hero__icon"><Icon name="check" size={28} /></span>
-        <h1>회의가 확정됐어요</h1>
-        <p className="muted">방의 에이전트 대화창에 공유했어요</p>
+        {/* 투표 마감 전에는 서버가 시간을 아직 정하지 않았어요(startsAt 없음, status VOTING). 확정됐다고 말하면 오해라서 구분해요. */}
+        <h1>{needsConfirm ? '투표 결과가 나왔어요' : m.startsAt ? '회의가 확정됐어요' : '투표를 마쳤어요'}</h1>
+        <p className="muted">{needsConfirm ? (iAmOwner ? '아래 시간으로 확정하면 팀원에게 알려요' : '방장이 확정하면 알려 드려요') : m.startsAt ? '방의 에이전트 대화창에 공유했어요' : '마감되면 가장 많은 표를 받은 시간으로 확정돼요'}</p>
       </div>
-<<<<<<< HEAD
       {calError && <Notice title="캘린더 파일을 받지 못했어요">{calError}</Notice>}
-=======
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
-      <Card className="card--hero">
-        <strong className="hero__text">{m.startsAt ? `${formatMonthDay(m.startsAt)} ${formatTime(m.startsAt)} – ${formatTime(m.endsAt ?? m.startsAt)}` : '시간 미정'}</strong>
-        <span className="row small"><Icon name="pin" size={14} />{m.location ?? '장소 미정'}</span>
-        <span className="row small"><Icon name="users" size={14} />{(members.data ?? []).map((x) => x.nickname).join(', ')}</span>
-        {late?.lateJoinAt && <Chip tone="outline">{nameOf(members.data, late.lateMemberId)} {formatTime(late.lateJoinAt)} 합류</Chip>}
+      {/* 시안 4-3: 흰 카드 안에 날짜(굵게) · 장소(입력칸) · 팀원 줄 */}
+      <Card className="confirm-info">
+        <div className="confirm-info__row">
+          <span className="confirm-info__icon"><Icon name="calendar" size={16} /></span>
+          <strong>{m.startsAt ? `${formatMonthDay(m.startsAt)} ${formatTime(m.startsAt)} – ${formatTime(m.endsAt ?? m.startsAt)}` : '시간 미정'}</strong>
+        </div>
+        <div className="confirm-info__row">
+          <span className="confirm-info__icon"><Icon name="pin" size={16} /></span>
+          <input
+            className="confirm-info__place"
+            aria-label="회의 장소"
+            value={placeDraft ?? m.location ?? ''}
+            placeholder="장소 미정"
+            readOnly={!(needsConfirm && iAmOwner)}
+            onChange={(e) => setPlaceDraft(e.target.value)}
+          />
+        </div>
+        <div className="confirm-info__row">
+          <span className="confirm-info__icon"><Icon name="users" size={16} /></span>
+          <span className="grow">{(members.data ?? []).map((x) => x.nickname).join(', ')}</span>
+          {late?.lateJoinAt && <span className="confirm-info__late">{nameOf(members.data, late.lateMemberId)} {formatTime(late.lateJoinAt)} 합류</span>}
+        </div>
       </Card>
-      <Card title="안건 초안" desc="에이전트가 미리 정리했어요">
+      {confirmError && <Notice title="확정하지 못했어요">{confirmError}</Notice>}
+      <Card className="agenda-card" title="안건 초안" aside={<span className="muted small">에이전트가 미리 정리했어요</span>}>
         <ol className="agenda">
           {m.agendaItems.map((a, i) => (
             <li key={a.id}>
               <span className="agenda__num">{i + 1}</span>
               <span className="grow stack" style={{ gap: 0 }}>
                 <strong className="small">{a.text}</strong>
-                <span className="muted small">{extras.agendaSourceLabel(a.sourceKind)}</span>
+                <span className={`agenda__src agenda__src--${a.sourceKind}`}>{extras.agendaSourceLabel(a.sourceKind)}</span>
               </span>
             </li>
           ))}
@@ -409,22 +332,12 @@ export function MeetingStart({ roomId, meetingId }: { roomId: string; meetingId:
   const members = useMembers(roomId);
   const consent = useConsent(roomId, meetingId);
   const checkIn = useCheckIn(roomId, meetingId);
-<<<<<<< HEAD
   const cands = useCandidates(meetingId);
-=======
-  const cands = useCandidates();
-  const startErr = meeting.isError ? meeting : parts.isError ? parts : null;
-  if (startErr) return <Screen title="회의 시작 전" back={`/rooms/${roomId}`}><ErrorBox message={errorMessage(startErr.error)} onRetry={() => startErr.refetch()} /></Screen>;
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   if (!meeting.data || !parts.data) return <Screen title="회의 시작 전" back={`/rooms/${roomId}`}><Loading /></Screen>;
   const m = meeting.data;
   const list = parts.data;
   const agreed = list.filter((p) => p.recordingConsented).length;
-<<<<<<< HEAD
   const mine = list.find((p) => p.memberId === myMemberId(roomId));
-=======
-  const mine = list.find((p) => p.memberId === myMemberId());
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   const allAgreed = agreed === list.length;
   const lateCand = cands.data?.find((c) => c.startsAt === m.startsAt && c.relaxation === 'LATE_JOIN');
   return (
@@ -446,11 +359,7 @@ export function MeetingStart({ roomId, meetingId }: { roomId: string; meetingId:
         <ul className="list list--divided">
           {list.map((p) => {
             const name = nameOf(members.data, p.memberId);
-<<<<<<< HEAD
             const me = p.memberId === myMemberId(roomId);
-=======
-            const me = p.memberId === myMemberId();
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
             const lateAt = lateCand?.lateMemberId === p.memberId ? lateCand.lateJoinAt : null;
             return (
               <li key={p.memberId} className="row">
@@ -705,7 +614,11 @@ export function Minutes({ roomId, meetingId }: { roomId: string; meetingId: stri
       nav={{ roomId, active: 'minutes' }}
     >
       <p className="muted small" style={{ marginTop: -8 }}>
-        {m.startsAt && `${formatTime(m.startsAt)} – ${USE_MOCK ? '15:52' : formatTime(m.endsAt ?? m.startsAt)}`} · {m.location?.replace('2층 ', '')} · {members.data?.length ?? 0}명
+        {[
+          m.startsAt && `${formatTime(m.startsAt)} – ${USE_MOCK ? '15:52' : formatTime(m.endsAt ?? m.startsAt)}`,
+          m.location?.replace('2층 ', ''),
+          `${members.data?.length ?? 0}명`,
+        ].filter(Boolean).join(' · ')}
       </p>
       {error && <Notice title="회의록을 확정하지 못했어요">{error}</Notice>}
 
@@ -745,11 +658,7 @@ export function Minutes({ roomId, meetingId }: { roomId: string; meetingId: stri
             <li key={c.candidateKey} className="row row--between">
               <span className="small strong">{c.title}</span>
               <Chip tone={c.volunteerMemberId ? 'primary' : 'gray'}>
-<<<<<<< HEAD
                 {c.volunteerMemberId ? `${nameOf(members.data, c.volunteerMemberId)}${c.volunteerMemberId === myMemberId(roomId) ? ' 자원' : ''}` : '담당자 없음'}
-=======
-                {c.volunteerMemberId ? `${nameOf(members.data, c.volunteerMemberId)}${c.volunteerMemberId === myMemberId() ? ' 자원' : ''}` : '담당자 없음'}
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
               </Chip>
             </li>
           ))}

@@ -73,46 +73,32 @@ export function AgentRoom({ roomId }: { roomId: string }) {
   const [traceFor, setTraceFor] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const end = useRef<HTMLDivElement>(null);
-<<<<<<< HEAD
   useEffect(() => end.current?.scrollIntoView({ block: 'end' }), [messages.data?.length]);
-=======
-  // 중괄호 본문으로 써서 효과 함수가 값을 돌려주지 않게 해요. 화살표 식 본문이면 scrollIntoView의 반환값이
-  // 정리 함수로 취급되어 "destroy is not a function"으로 화면이 죽을 수 있어요.
-  useEffect(() => {
-    end.current?.scrollIntoView({ block: 'end' });
-  }, [messages.data?.length]);
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   const list = messages.data ?? [];
   let lastDay = '';
   return (
     <Screen
       title={<AgentHeader title="팀플메이트" sub={`${room.data?.name ?? ''} · 팀원 ${members.data?.length ?? 0}`} />}
       back={`/rooms/${roomId}`}
-      right={
-        room.data?.isDemo ? (
-          <Button variant="ghost" small icon="clock" onClick={() => demo.mutate(3)} disabled={demo.isPending}>데모 방 · 3일 뒤로</Button>
-        ) : undefined
-      }
       nav={{ roomId, active: 'agent' }}
       footer={<Composer placeholder="팀플메이트에게 답하기" busy={send.isPending} onSend={(text) => send.mutateAsync({ text }).catch((e) => setError(errorMessage(e)))} />}
     >
+      {/* 데모 방 전용 시간 이동. 헤더 오른쪽에 두면 가운데 제목과 겹쳐서 본문 맨 위 한 줄로 뺐어요. */}
+      {room.data?.isDemo && (
+        <div className="demo-strip">
+          <span>데모 방</span>
+          <Button variant="secondary" small icon="clock" onClick={() => demo.mutate(3)} disabled={demo.isPending}>3일 뒤로</Button>
+        </div>
+      )}
       {messages.isError && <ErrorBox message={errorMessage(messages.error)} onRetry={() => messages.refetch()} />}
       {!messages.data && !messages.isError && <Loading />}
-<<<<<<< HEAD
-=======
-      {messages.data && list.length === 0 && <p className="muted small center">아직 에이전트와 나눈 대화가 없어요.</p>}
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
       {error && <Notice title="보내지 못했어요">{error}</Notice>}
       <div className="chat">
         {list.map((m) => {
           const day = formatDayWithWeekday(m.createdAt);
           const showDay = day !== lastDay;
           lastDay = day;
-<<<<<<< HEAD
           const mine = m.senderKind === 'MEMBER' && m.senderMemberId === myMemberId(roomId);
-=======
-          const mine = m.senderKind === 'MEMBER' && m.senderMemberId === myMemberId();
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
           const vote = m.voteId ? votes.data?.find((v) => v.id === m.voteId) : undefined;
           return (
             <div key={m.id}>
@@ -156,11 +142,7 @@ function AgentMessage({ roomId, message: m, vote, members, onTrace }: { roomId: 
           <div className="vote">
             {vote.kind === 'REASSIGN' && (
               <span className="muted small">
-<<<<<<< HEAD
                 {vote.options.reduce((a, o) => a + o.count, 0)} / {(members?.length ?? 3) - 1}명 응답 · 오늘 {formatTime(vote.closesAt)} 마감
-=======
-                {vote.options.reduce((a, o) => a + o.count, 0)} / {members ? `${members.length - 1}명` : '–'} 응답 · 오늘 {formatTime(vote.closesAt)} 마감
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
               </span>
             )}
             <ul className="list">
@@ -176,11 +158,7 @@ function AgentMessage({ roomId, message: m, vote, members, onTrace }: { roomId: 
                 );
               })}
             </ul>
-<<<<<<< HEAD
             {vote.kind === 'TEAM_RULE' && <p className="muted small" style={{ margin: 0 }}>{extras.ruleNote()}</p>}
-=======
-            {vote.kind === 'TEAM_RULE' && extras.ruleNote() && <p className="muted small" style={{ margin: 0 }}>{extras.ruleNote()}</p>}
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
           </div>
         )}
         {m.kind === 'MEETING_PROPOSAL' && (
@@ -201,12 +179,7 @@ function TraceSheet({ roomId, messageId, onClose }: { roomId: string; messageId:
   const trace = useTrace(roomId, messageId);
   return (
     <Sheet open={messageId !== null} onClose={onClose} title="판단 기록">
-<<<<<<< HEAD
       {!trace.data && <Loading />}
-=======
-      {trace.isError && <ErrorBox message={errorMessage(trace.error)} onRetry={() => trace.refetch()} />}
-      {!trace.data && !trace.isError && messageId !== null && <Loading />}
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
       {trace.data && (
         <>
           <p className="muted small" style={{ marginTop: 0 }}>{trace.data.trigger}</p>
@@ -258,14 +231,7 @@ export function AgentPrivate({ roomId }: { roomId: string }) {
       footer={<Composer placeholder="에이전트에게 말하기" busy={send.isPending} onSend={(text) => send.mutateAsync({ text }).catch((e) => setError(errorMessage(e)))} />}
     >
       <Notice tone="info" icon="lock">다른 팀원에게 보이지 않아요.</Notice>
-<<<<<<< HEAD
       {!messages.data && <Loading />}
-=======
-      {messages.isError && <ErrorBox message={errorMessage(messages.error)} onRetry={() => messages.refetch()} />}
-      {!messages.data && !messages.isError && <Loading />}
-      {messages.data && messages.data.length === 0 && !a && <p className="muted small center">아직 나눈 1:1 대화가 없어요. 하고 싶은 말을 적어 주세요.</p>}
-      {approvalId && approval.isError && <ErrorBox message={errorMessage(approval.error)} onRetry={() => approval.refetch()} />}
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
       <div className="chat">
         {messages.data?.map((m) =>
           m.senderKind === 'MEMBER' ? (

@@ -1,11 +1,7 @@
 import { useId, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Button, Card, Screen, Toggle } from '../components/ui';
-<<<<<<< HEAD
 import { errorMessage } from '../api/client';
-=======
-import { ApiError, errorMessage } from '../api/client';
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
 import { extras, useMe, useUpdateMe } from '../data/hooks';
 import { NICKNAME_ERROR, NICKNAME_MAX, checkNickname, countChars } from '../lib/nickname';
 import { enablePush } from '../lib/push';
@@ -26,11 +22,7 @@ const RECOMMENDED = ['자료 조사', 'PPT 제작', '발표', '글쓰기', 'Figm
  */
 export function ProfileSetup() {
   const me = useMe();
-<<<<<<< HEAD
   if (!me.data) return <Screen title="프로필 설정" back="/">{null}</Screen>;
-=======
-  if (!me.data) return <Screen title="프로필 설정" back="/login">{null}</Screen>;
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   // 카카오 로그인에서 받은 닉네임이 첫 진입 때 기본값이에요 (A006 nickname).
   return <ProfileForm kakaoNickname={extras.kakaoNickname() || me.data.nickname} initialSkills={me.data.skills} initialNotify={me.data.notificationEnabled} />;
 }
@@ -64,19 +56,7 @@ function ProfileForm({ kakaoNickname, initialSkills, initialNotify }: { kakaoNic
     try {
       let notificationEnabled = notifyEnabled;
       if (notifyEnabled) notificationEnabled = await enablePush();
-<<<<<<< HEAD
       await save.mutateAsync({ nickname: nickname.trim(), skills, notificationEnabled });
-=======
-      try {
-        await save.mutateAsync({ nickname: nickname.trim(), skills, notificationEnabled });
-      } catch (e) {
-        // 임시 우회: 프로필 저장 API(A007 PATCH /users/me)를 BE가 아직 구현하지 않으면(404·405) 저장만 건너뛰고
-        // 시간표 등록으로 넘어가요. 안 그러면 여기서 막혀 시간표 등록 화면에 닿지 못해요. 이슈 #117이 끝나면 이 분기를 지워요.
-        // 그 외 오류(검증 실패·서버 오류 등)는 그대로 화면에 보여줘요.
-        if (!(e instanceof ApiError && (e.status === 404 || e.status === 405))) throw e;
-        console.warn('A007 프로필 저장 API가 아직 없어 저장을 건너뛰었어요.');
-      }
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
       navigate('/timetable/upload');
     } catch (e) {
       setServerError(errorMessage(e));
@@ -86,11 +66,7 @@ function ProfileForm({ kakaoNickname, initialSkills, initialNotify }: { kakaoNic
   return (
     <Screen
       title="프로필 설정"
-<<<<<<< HEAD
       back="/"
-=======
-      back="/login"
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
       steps={{ total: 3, current: 1 }}
       footer={
         <Button disabled={!check.ok || save.isPending} onClick={submit}>

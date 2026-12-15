@@ -13,6 +13,7 @@ export function Screen({
   nav,
   steps,
   bare,
+  backIcon = 'back',
 }: {
   title?: ReactNode;
   back?: string | boolean;
@@ -22,6 +23,8 @@ export function Screen({
   nav?: { roomId: string; active: TabKey };
   steps?: { total: number; current: number };
   bare?: boolean;
+  /** 시안에서 진행 중인 작업 화면(2-2)은 왼쪽이 '<'가 아니라 '×'(닫기)예요. */
+  backIcon?: 'back' | 'close';
 }) {
   return (
     <div className="screen">
@@ -34,9 +37,9 @@ export function Screen({
               type="button"
               className="header__back"
               onClick={() => (typeof back === 'string' ? navigate(back) : goBack())}
-              aria-label="뒤로 가기"
+              aria-label={backIcon === 'close' ? '닫기' : '뒤로 가기'}
             >
-              <Icon name="chevron-left" size={24} />
+              <Icon name={backIcon === 'close' ? 'x' : 'chevron-left'} size={24} />
             </button>
           )}
           {title && <h1 className="header__title">{title}</h1>}
@@ -212,7 +215,7 @@ export function Field({ label, hint, children, error }: { label: string; hint?: 
   );
 }
 
-export function Notice({ tone = 'warn', icon = 'alert', title, children }: { tone?: 'warn' | 'info' | 'ok' | 'ai'; icon?: IconName; title?: ReactNode; children?: ReactNode }) {
+export function Notice({ tone = 'warn', icon = 'alert', title, children }: { tone?: 'warn' | 'info' | 'ok' | 'ai' | 'orange'; icon?: IconName; title?: ReactNode; children?: ReactNode }) {
   return (
     <div className={`notice notice--${tone}`} role="status">
       <span className="notice__icon">

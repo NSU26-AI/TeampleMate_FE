@@ -3,17 +3,10 @@ import { useState, type ReactNode } from 'react';
 import { Icon } from '../components/Icon';
 import { AgentBubble, Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Screen, Sheet, type Tone } from '../components/ui';
 import { api } from '../api/endpoints';
-<<<<<<< HEAD
 import { ApiError, USE_MOCK, downloadFile, errorMessage } from '../api/client';
 import type * as T from '../api/types';
 import { extras, myMemberId, useAssignment, useConfirmReport, useCreateReport, useRoom, useEvidenceEvents, useMembers, useReadiness, useReport, useSaveExplanation, useTaskTitle } from '../data/hooks';
 import { dLabel, formatDayTime, formatDayWithWeekday, formatShortDay, toDateInput } from '../lib/date';
-=======
-import { API_BASE_URL, USE_MOCK, errorMessage } from '../api/client';
-import type * as T from '../api/types';
-import { extras, myMemberId, useAssignment, useConfirmReport, useEvidenceEvents, useMembers, useReadiness, useReport, useSaveExplanation, useTaskTitle } from '../data/hooks';
-import { dLabel, formatDayTime, formatDayWithWeekday, formatShortDay } from '../lib/date';
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
 import { navigate } from '../router';
 import { avatarTone } from './Rooms';
 
@@ -24,7 +17,6 @@ const READY: Record<T.Readiness['items'][number]['status'], { label: string; ton
 };
 
 // ── 7-1 ───────────────────────────────────────────────
-<<<<<<< HEAD
 // 실제 서버에는 제출 전 점검(A079)이 아직 없어요. 그때는 기여 기록 리포트(A081)를 바로 만들 수 있게 해요.
 function ReportStart({ roomId }: { roomId: string }) {
   const room = useRoom(roomId);
@@ -69,15 +61,6 @@ export function Readiness({ roomId }: { roomId: string }) {
   if (r.isError) return <Screen title="제출 전 점검" back={`/rooms/${roomId}`}><ErrorBox message={errorMessage(r.error)} onRetry={() => r.refetch()} /></Screen>;
   if (!r.data) return <Screen title="제출 전 점검" back={`/rooms/${roomId}`}><Loading /></Screen>;
   const items = r.data.items;
-=======
-export function Readiness({ roomId }: { roomId: string }) {
-  const r = useReadiness(roomId);
-  const a = useAssignment(roomId);
-  if (r.isError) return <Screen title="제출 전 점검" back={`/rooms/${roomId}`}><ErrorBox message={errorMessage(r.error)} onRetry={() => r.refetch()} /></Screen>;
-  if (!r.data) return <Screen title="제출 전 점검" back={`/rooms/${roomId}`}><Loading /></Screen>;
-  const items = r.data.items;
-  if (items.length === 0) return <Screen title="제출 전 점검" back={`/rooms/${roomId}`}><p className="muted center">점검할 평가 항목이 아직 없어요. 과제 안내문과 평가기준표를 먼저 확정해 주세요.</p></Screen>;
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   const count = (s: string) => items.filter((i) => i.status === s).length;
   const deadline = (a.data?.confirmed ?? a.data?.draft)?.deadlineAt;
   const lacking = items.some((i) => i.status !== 'READY');
@@ -135,13 +118,7 @@ export function ReportScreen({ roomId, reportId }: { roomId: string; reportId: s
   if (report.isError) return <Screen title="기여 기록 리포트" back={`/rooms/${roomId}`}><ErrorBox message={errorMessage(report.error)} onRetry={() => report.refetch()} /></Screen>;
   if (!report.data) return <Screen title="기여 기록 리포트" back={`/rooms/${roomId}`}><Loading /></Screen>;
   const rp = report.data;
-<<<<<<< HEAD
   const me = rp.members.find((m) => m.memberId === myMemberId(roomId)) ?? rp.members[0];
-=======
-  // 시연용 데이터는 첫 멤버로 대신해도 되지만, 실제 모드에서 남의 기록을 내 것처럼 보여주면 안 돼요.
-  const me = rp.members.find((m) => m.memberId === myMemberId()) ?? (USE_MOCK ? rp.members[0] : undefined);
-  if (!me) return <Screen title="기여 기록 리포트" back={`/rooms/${roomId}`}><ErrorBox message="이 리포트에서 내 기록을 찾지 못했어요." onRetry={() => { members.refetch(); report.refetch(); }} /></Screen>;
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   const explanation = text ?? me.explanation ?? '';
   const allConfirmed = rp.members.every((m) => m.confirmed);
   const late = extras.lateArrivals(me.memberId);
@@ -155,15 +132,11 @@ export function ReportScreen({ roomId, reportId }: { roomId: string; reportId: s
       setError(errorMessage(e));
     }
   };
-<<<<<<< HEAD
   // 파일 받기에도 로그인 토큰이 필요해서 새 창 대신 토큰을 붙여 내려받아요.
   const pdf = () => {
     if (!rp.pdfFileId || USE_MOCK) return;
     downloadFile(api.fileUrl(rp.pdfFileId), `기여기록리포트_${rp.courseName}.pdf`).catch(() => undefined);
   };
-=======
-  const pdf = () => rp.pdfFileId && window.open(API_BASE_URL + api.fileUrl(rp.pdfFileId), '_blank');
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   return (
     <Screen
       title="기여 기록 리포트"

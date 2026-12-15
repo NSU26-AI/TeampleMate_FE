@@ -35,9 +35,9 @@ export const db = {
   ] as T.ScheduleEvent[],
 
   rooms: [
-    room('r1', 'AI 경진대회 팀', '2026-12-17T23:59:00+09:00', 62, 'MEETING'),
-    room('r2', '객체지향 조별과제', '2026-12-04T23:59:00+09:00', 40, 'PROGRESS'),
-    room('r3', '확률과 통계 발표', '2026-11-28T23:59:00+09:00', 87, 'PROGRESS'),
+    room('r1', 'AI 경진대회 팀', '2026-12-17T23:59:00+09:00', 62, 'MEETING_SCHEDULED'),
+    room('r2', '객체지향 조별과제', '2026-12-04T23:59:00+09:00', 40, 'IN_PROGRESS'),
+    room('r3', '확률과 통계 발표', '2026-11-28T23:59:00+09:00', 87, 'IN_PROGRESS'),
   ] as T.Room[],
   roomMeta: {
     r1: { memberCount: 3, taskCount: 8, courseName: 'AI Agent 경진대회', goal: 'AI Agent 경진대회 출품', startedOn: '2026-11-22' },

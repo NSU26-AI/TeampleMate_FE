@@ -24,17 +24,12 @@ export class ApiError extends Error {
 }
 
 let accessToken: string | null = null;
-<<<<<<< HEAD
-=======
-let csrfToken: string | null = null;
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
 let refreshing: Promise<boolean> | null = null;
 
 export function setAccessToken(token: string | null) {
   accessToken = token;
 }
 
-<<<<<<< HEAD
 /**
  * A003: CSRF 값은 지금 refresh 쿠키에 묶여 있어요(백엔드 AuthSessionService).
  * refresh를 할 때마다 쿠키가 바뀌므로, 예전 값을 다시 쓰면 403이 나요. 그래서 매번 새로 받아요.
@@ -45,14 +40,6 @@ async function fetchCsrf(): Promise<string | null> {
   if (!res.ok) return null;
   const body = (await res.json()) as Csrf;
   return body.csrfToken ?? null;
-=======
-async function ensureCsrf(): Promise<string> {
-  if (csrfToken) return csrfToken;
-  const res = await fetch(`${API_BASE_URL}/api/v1/auth/csrf`, { credentials: 'include' });
-  const body = (await res.json()) as Csrf;
-  csrfToken = body.csrfToken;
-  return csrfToken;
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
 }
 
 /** A004: refresh 쿠키로 access JWT를 새로 받아요. 동시에 여러 요청이 401이어도 한 번만 호출해요. */
@@ -60,7 +47,6 @@ export async function refreshAccessToken(): Promise<boolean> {
   if (!refreshing) {
     refreshing = (async () => {
       try {
-<<<<<<< HEAD
         const csrf = await fetchCsrf();
         if (!csrf) return false;
         const res = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
@@ -68,12 +54,6 @@ export async function refreshAccessToken(): Promise<boolean> {
           credentials: 'include',
           cache: 'no-store',
           headers: { 'X-CSRF-Token': csrf },
-=======
-        const res = await fetch(`${API_BASE_URL}/api/v1/auth/refresh`, {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'X-CSRF-Token': await ensureCsrf() },
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
         });
         if (!res.ok) return false;
         const token = (await res.json()) as Token;
@@ -89,7 +69,6 @@ export async function refreshAccessToken(): Promise<boolean> {
   return refreshing;
 }
 
-<<<<<<< HEAD
 /** A005: 로그아웃. refresh 쿠키와 짝인 CSRF 값을 함께 보내야 해요. */
 export async function logout(): Promise<void> {
   const csrf = await fetchCsrf().catch(() => null);
@@ -105,8 +84,6 @@ export function setSignedOutHandler(fn: (() => void) | null) {
   onSignedOut = fn;
 }
 
-=======
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
 export function newIdempotencyKey(): string {
   return crypto.randomUUID();
 }
@@ -134,19 +111,12 @@ export async function request<T>(path: string, opts: RequestOptions = {}, retrie
     body = JSON.stringify(opts.body);
   }
 
-<<<<<<< HEAD
   // no-store: 브라우저가 예전 GET 응답을 캐시에서 꺼내 주면, 바꾼 내용이 새로고침 전까지 안 보여요.
   const res = await fetch(url, { method: opts.method ?? 'GET', headers, body, credentials: 'include', cache: 'no-store', signal: opts.signal });
 
   if (res.status === 401 && !retried) {
     if (await refreshAccessToken()) return request<T>(path, opts, true);
     onSignedOut?.();
-=======
-  const res = await fetch(url, { method: opts.method ?? 'GET', headers, body, credentials: 'include', signal: opts.signal });
-
-  if (res.status === 401 && !retried && (await refreshAccessToken())) {
-    return request<T>(path, opts, true);
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   }
   if (!res.ok) {
     let err: Partial<ApiErrorBody> = {};
@@ -161,7 +131,6 @@ export async function request<T>(path: string, opts: RequestOptions = {}, retrie
   return (await res.json()) as T;
 }
 
-<<<<<<< HEAD
 /** 인증이 필요한 파일(예: A043 회의 캘린더 .ics)을 받아 저장해요. 링크로 열면 Authorization 헤더가 빠져 401이 나요. */
 export async function downloadFile(path: string, fallbackName: string, retried = false): Promise<void> {
   const headers: Record<string, string> = {};
@@ -186,8 +155,6 @@ export function notInBackend<T>(what: string): Promise<T> {
   return Promise.reject(new ApiError(501, { code: 'NOT_IN_BACKEND', message: `${what}은(는) 아직 백엔드에 없는 기능이에요.` }));
 }
 
-=======
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** 202 응답을 받은 뒤 작업이 끝날 때까지 2초마다 확인해요 (A010). */
@@ -205,10 +172,7 @@ export async function waitForJob(accepted: Accepted, onProgress?: (job: Job) => 
 export function errorMessage(e: unknown): string {
   if (e instanceof ApiError) {
     const byCode: Record<string, string> = {
-<<<<<<< HEAD
       NOT_IN_BACKEND: e.message,
-=======
->>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
       NICKNAME_TAKEN: '이 방에 같은 닉네임이 있어요. 다른 이름으로 바꿔 주세요.',
       VERSION_CONFLICT: '다른 팀원이 먼저 고쳤어요. 최신 내용을 다시 불러와 주세요.',
       INVITE_EXPIRED: '초대 링크가 만료됐어요. 방장에게 새 링크를 받아 주세요.',
