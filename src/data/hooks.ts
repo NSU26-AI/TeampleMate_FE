@@ -58,7 +58,12 @@ export const useUpdateMe = () =>
   useAct((b: T.ProfilePatch) => api.updateMe(b), (b) => (Object.assign(db.profile, b), (db.firstLogin = false), db.profile), [['me']]);
 
 // ── 시간표 ───────────────────────────────────────────
-export const useTimetable = () => q(['timetable'], api.currentTimetable, () => db.timetable);
+export const useTimetable = (enabled = true) => q(['timetable'], api.currentTimetable, () => db.timetable, enabled);
+/** 시간표 읽기 작업이 만든 초안(DRAFT)의 ID를 담아 두는 곳. 확정(A015) 전에는 A013(current)이 404라 이 ID로 직접 불러야 해요. */
+export const TIMETABLE_DRAFT_KEY = 'tm.timetableDraft';
+/** 초안 한 개를 ID로 불러요(A014). id가 없으면 부르지 않아요. */
+export const useTimetableById = (id: string | null) =>
+  q(['timetable', 'draft', id], () => api.timetable(id as string), () => db.timetable, id !== null);
 export const useScheduleEvents = () => q(['schedule-events'], api.scheduleEvents, () => db.scheduleEvents);
 export const useConfirmTimetable = () =>
   useAct(
@@ -73,11 +78,19 @@ export const useAddScheduleEvent = () =>
     return e;
   }, [['schedule-events']]);
 /** 시간표 사진 읽기 시작 → 작업 완료까지 기다려요 (A012 + A010) */
+// 같은 파일로 읽기 작업이 두 번 만들어지지 않게 진행 중인 요청을 기억해요(개발 모드 StrictMode는 효과를 두 번 실행해요).
+const reading = new Map<string, Promise<T.Job>>();
 export async function readTimetable(fileId: string, onProgress: (p: number) => void) {
   if (live) {
-    const acc = await api.startTimetableRead({ fileId });
-    const job = await waitForJob(acc, (j) => onProgress(jobPercent(j)));
-    return job;
+    let running = reading.get(fileId);
+    if (!running) {
+      running = api
+        .startTimetableRead({ fileId })
+        .then((acc) => waitForJob(acc, (j) => onProgress(jobPercent(j))))
+        .finally(() => reading.delete(fileId));
+      reading.set(fileId, running);
+    }
+    return running;
   }
   for (let p = 0; p <= 100; p += 4) {
     onProgress(p);

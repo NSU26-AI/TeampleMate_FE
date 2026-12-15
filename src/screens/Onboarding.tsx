@@ -6,7 +6,7 @@ import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Ring, Scr
 import { api } from '../api/endpoints';
 import { USE_MOCK, errorMessage } from '../api/client';
 import type * as T from '../api/types';
-import { extras, readTimetable, useAddScheduleEvent, useConfirmTimetable, useScheduleEvents, useTimetable } from '../data/hooks';
+import { TIMETABLE_DRAFT_KEY, extras, readTimetable, useAddScheduleEvent, useConfirmTimetable, useScheduleEvents, useTimetable, useTimetableById } from '../data/hooks';
 import { formatDayWithWeekday, formatFullDate, fromDateInput } from '../lib/date';
 import { navigate } from '../router';
 
@@ -69,9 +69,15 @@ export function Login() {
 // ── 시간표 편집 상태 (2-3 ↔ 2-4가 같은 초안을 봐요) ─────────────
 function useTimetableDraft() {
   const qc = useQueryClient();
-  const tt = useTimetable();
+  // 실제 API에서는 읽기 작업이 만든 초안(DRAFT)을 ID로 불러요. 확정 전에는 A013(current)이 항상 404예요.
+  // 초안 ID가 없으면(직접 입력, 시연 데이터) 확정된 시간표를 그대로 써요.
+  const draftId = USE_MOCK ? null : sessionStorage.getItem(TIMETABLE_DRAFT_KEY);
+  const draft = useTimetableById(draftId);
+  const current = useTimetable(draftId === null);
+  const tt = draftId !== null ? draft : current;
+  const key = draftId !== null ? ['timetable', 'draft', draftId] : ['timetable'];
   const update = (fn: (events: T.ScheduleEvent[]) => T.ScheduleEvent[]) =>
-    qc.setQueryData<T.Timetable>(['timetable'], (old) => (old ? { ...old, events: fn(old.events) } : old));
+    qc.setQueryData<T.Timetable>(key, (old) => (old ? { ...old, events: fn(old.events) } : old));
   return { tt, update };
 }
 const SEMESTER = '2026년 2학기';
@@ -105,6 +111,7 @@ export function TimetableUpload() {
       if (!USE_MOCK && file) {
         const uploaded = await api.uploadFile(file, 'TIMETABLE');
         sessionStorage.setItem('tm.timetableFile', uploaded.id);
+        sessionStorage.removeItem(TIMETABLE_DRAFT_KEY); // 이전에 읽은 초안이 남아 있으면 지워요
       }
       navigate('/timetable/reading');
     } catch (e) {
@@ -167,7 +174,11 @@ export function TimetableReading() {
       .then((job) => {
         if (cancelled.current) return;
         if (job && job.status === 'FAILED') setError(job.manualEntryAvailable ? '사진을 읽지 못했어요. 직접 입력할 수 있어요.' : '사진을 읽지 못했어요. 다른 사진으로 다시 해주세요.');
-        else navigate('/timetable/review', { replace: true });
+        else {
+          // 읽기 작업이 만든 시간표 초안 ID(A010 resourceId)를 기억해 두면 2-3 화면이 그 초안을 불러와요.
+          if (job?.resourceId) sessionStorage.setItem(TIMETABLE_DRAFT_KEY, job.resourceId);
+          navigate('/timetable/review', { replace: true });
+        }
       })
       .catch((e) => !cancelled.current && setError(errorMessage(e)));
     return () => { cancelled.current = true; };
@@ -233,6 +244,7 @@ export function TimetableReview() {
         id: tt.data!.id,
         body: { version: tt.data!.version, events: events.map(({ id: _id, ...rest }) => ({ ...rest, validFrom: rest.validFrom ?? '2026-09-01', validUntil: rest.validUntil ?? '2026-12-21' })) },
       });
+      sessionStorage.removeItem(TIMETABLE_DRAFT_KEY); // 확정했으니 이제 확정본(current)을 써요
       // 3-4 초대 화면에서 시간표 등록하러 왔다면 그 초대 화면으로 돌아가요.
       const invite = sessionStorage.getItem(PENDING_INVITE_KEY);
       navigate(invite ? `/invite/${invite}` : '/');
