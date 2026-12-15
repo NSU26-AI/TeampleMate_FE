@@ -14,7 +14,19 @@ async function mock<V>(value: V | (() => V)): Promise<V> {
   return structuredClone(v);
 }
 function q<V>(key: QueryKey, liveFn: () => Promise<V>, mockValue: V | (() => V), enabled = true) {
-  return useQuery({ queryKey: key, queryFn: () => (live ? liveFn() : mock(mockValue)), enabled });
+  return useQuery({
+    queryKey: key,
+    queryFn: () => (live ? liveFn() : mock(mockValue)),
+    enabled,
+    // 401·403·404 같은 4xx는 다시 불러도 같은 결과라 재시도하지 않아요(기본값은 3번 재시도라 오류 화면이 7초쯤 늦게 떠요).
+    retry: (count, err) => !(err instanceof ApiError && err.status >= 400 && err.status < 500) && count < 2,
+  });
+}
+
+/** 실제 API 모드에서 로그인이 안 된 상태(내 정보가 401)인지. 로그인 화면으로 보낼 때 써요. */
+export function useLoggedOut(): boolean {
+  const me = useMe();
+  return live && me.error instanceof ApiError && me.error.status === 401;
 }
 function useAct<I, O>(liveFn: (input: I) => Promise<O>, mockFn: (input: I) => O, invalidate: QueryKey[]) {
   const qc = useQueryClient();

@@ -1,3 +1,5 @@
+import { useEffect } from 'react';
+import { useLoggedOut } from './data/hooks';
 import { Router } from './router';
 import { Login, ScheduleNew, TimetableClassEdit, TimetableReading, TimetableReview, TimetableUpload } from './screens/Onboarding';
 import { ProfileSetup } from './screens/ProfileSetup';
@@ -57,9 +59,31 @@ function NotFound() {
   );
 }
 
+// 로그인 없이 열 수 있는 화면: 로그인, 초대 링크 미리보기(입장 화면이 자체 처리), 화면 목록
+const PUBLIC_PATHS = [/^\/login$/, /^\/invite\//, /^\/screens$/];
+
+/**
+ * 실제 API 모드에서 로그인이 안 된 채(내 정보 401) 보호된 화면을 열면 로그인 화면(1-1)으로 보내요.
+ * 이게 없으면 앱을 처음 열 때 홈(`/`)이 401 오류만 보여줘요. 로그인 상태는 refresh 쿠키가 있으면 client.ts가 알아서 갱신해요.
+ */
+function AuthGate() {
+  const loggedOut = useLoggedOut();
+  useEffect(() => {
+    const check = () => {
+      const path = window.location.hash.replace(/^#/, '').split('?')[0] || '/';
+      if (loggedOut && !PUBLIC_PATHS.some((re) => re.test(path))) navigate('/login', { replace: true });
+    };
+    check();
+    window.addEventListener('hashchange', check);
+    return () => window.removeEventListener('hashchange', check);
+  }, [loggedOut]);
+  return null;
+}
+
 export function App() {
   return (
     <>
+      <AuthGate />
       <Router routes={routes} notFound={<NotFound />} />
       {import.meta.env.DEV && (
         <a className="dev-fab" href="#/screens" aria-label={`화면 목록 (${SCREEN_LIST.length}개)`}>
