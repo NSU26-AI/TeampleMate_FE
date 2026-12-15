@@ -467,6 +467,12 @@ export function RoomHome({ roomId }: { roomId: string }) {
   const r = room.data;
   const phaseIdx = r.phase === 'CLOSED' ? PHASE_KEYS.length - 1 : Math.max(0, PHASE_KEYS.indexOf(r.phase));
   const next = meetings.data?.find((m) => m.id === r.nextMeetingId) ?? meetings.data?.[0];
+  // 후보 투표가 진행 중이라 아직 시간이 정해지지 않은 회의. 서버는 투표가 끝나야 startsAt을 채우고,
+  // 방장이 확정(A042)해야 SCHEDULED가 돼요. 이 회의가 있으면 "다음 회의" 카드 대신 투표 카드를 보여줘요.
+  // 후보 검색을 누를 때마다 회의가 하나씩 생기므로(서버 규칙) 가장 최근 것(id가 가장 큰 것)을 골라요.
+  const voting = (meetings.data ?? [])
+    .filter((m) => m.status === 'VOTING' && !m.startsAt)
+    .sort((a, b) => Number(b.id) - Number(a.id))[0];
   const list = tasks.data ?? [];
   const counts = { all: list.length, done: list.filter((t) => t.status === 'DONE').length, doing: list.filter((t) => t.status === 'IN_PROGRESS' && !t.overdue).length, late: list.filter((t) => t.overdue && t.status !== 'DONE').length };
   const nextMs = plan.data?.milestones.find((m) => m.id === r.nextMilestoneId);
@@ -508,7 +514,15 @@ export function RoomHome({ roomId }: { roomId: string }) {
           </Link>
         </Card>
       )}
-      {!next && (
+      {!next?.startsAt && voting && (
+        <Card className="card--hero rh-hero" title={<span className="hero__label">회의 시간 투표 중</span>}>
+          <Link to={`/rooms/${roomId}/meetings/${voting.id}/vote`} className="hero__body">
+            <strong className="hero__text">투표하러 가기</strong>
+            <span className="rh-hero__where">시간이 정해지면 여기서 녹음 파일을 올릴 수 있어요</span>
+          </Link>
+        </Card>
+      )}
+      {!next?.startsAt && !voting && (
         <Card title="다음 회의" desc="팀원이 모두 비는 시간을 찾아 드려요">
           <Button variant="secondary" small icon="calendar" onClick={() => navigate(`/rooms/${roomId}/meetings/new`)}>회의 시간 찾기</Button>
         </Card>
