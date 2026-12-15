@@ -703,7 +703,9 @@ export interface MessagePage {
 export interface Complaint {
   /** 문자열 BIGINT ID */
   id: string;
+  /** ATTENDANCE, DELAY, WORKLOAD, NO_RESPONSE, UNVERIFIABLE. 분류 전에는 BE가 UNCLASSIFIED를 줘요. */
   category: string;
+  /** RECEIVED, VERIFIED, UNVERIFIED, REVIEWING, AWAITING_APPROVAL, APPROVED, REJECTED, EXPIRED, PUBLISHED, RESOLVED */
   status: string;
   mySummary: string | null;
   approvalId: string | null;

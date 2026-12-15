@@ -124,6 +124,8 @@ export const api = {
   privateMessages: (roomId: string) => request<T.MessagePage>(`${r(roomId)}/private-messages/me`), // A072
   sendPrivateMessage: (roomId: string, body: T.MessageInput) =>
     request<T.Message>(`${r(roomId)}/private-messages/me`, { method: 'POST', body, idempotencyKey: idem() }), // A073
+  // A074: 봉투 없는 배열(최신순). 제보자 본인 것만 와요. 원문은 응답에 없어요.
+  myComplaints: (roomId: string) => request<T.Complaint[]>(`${r(roomId)}/complaints/me`), // A074
   approval: (roomId: string, approvalId: string) => request<T.Approval>(`${r(roomId)}/approvals/me/${approvalId}`), // A076
   respondApproval: (roomId: string, approvalId: string, body: T.ApprovalResponse) =>
     request<T.Approval>(`${r(roomId)}/approvals/me/${approvalId}/response`, { method: 'PUT', body, idempotencyKey: idem() }), // A077 (Idempotency-Key 필수)

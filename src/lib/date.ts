@@ -26,6 +26,11 @@ export function today(): string {
   return `${p.y}-${pad(p.m)}-${pad(p.d)}`;
 }
 
+/** 지금 시각(ISO). 시연용 데이터에서는 시안 속 대화 날짜(11/26 오전)에 맞춰 고정해요. 마감 "오늘/내일" 표시 비교에 써요. */
+export function nowIso(): string {
+  return USE_MOCK ? '2026-11-26T10:20:00+09:00' : new Date().toISOString();
+}
+
 /** '2026-12-10' 또는 ISO 시각 → '12/10 (목)' */
 export function formatDayWithWeekday(iso: string): string {
   const p = parts(iso);

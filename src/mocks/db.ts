@@ -301,19 +301,18 @@ export const db = {
     msg('ms4', 'RULE_PROPOSAL', '최근 회의 시작이 평균 20분 늦어졌어요. 다 같이 지킬 규칙을 하나 정해 볼까요?', '2026-11-27T21:00:00+09:00', { voteId: 'v2', traceAvailable: true }),
     msg('ms5', 'MEETING_PROPOSAL', '보류된 결정 1건, 막힌 작업 1건이 있어요. 이번 주에 짧게 회의할까요?', '2026-11-27T21:01:00+09:00', { traceAvailable: true }),
   ] as T.Message[],
-  ruleNote: '팀 전체 데이터로 만든 제안이에요. 누가 말했는지는 알 수 없어요.',
   traces: {
     ms4: {
-      trigger: '규칙 제안 · 11/27 21:00 정기 배치',
+      trigger: 'HOURLY',
       steps: [
-        { sequence: 1, tool: '1:1 고충 접수', reasonSummary: '유형: 지각 · 원문은 본인만', resultSummary: '' },
-        { sequence: 2, tool: 'get_attendance_stats', reasonSummary: '최근 3회 회의 평균 20분 늦게 시작', resultSummary: '' },
-        { sequence: 3, tool: '규칙 제안 초안 작성', reasonSummary: '팀 매니저 에이전트가 선택지 2개를 만들었어요', resultSummary: '' },
-        { sequence: 4, tool: '검토 에이전트 · 1차', reasonSummary: '반려: “누가 말했는지 짐작돼요”', resultSummary: '' },
-        { sequence: 5, tool: '다시 쓰기 (1/2)', reasonSummary: '팀 전체 평균·횟수로만 말하도록 고쳤어요', resultSummary: '' },
-        { sequence: 6, tool: '검토 에이전트 · 2차', reasonSummary: '통과: 추정 불가 · 지목 없음', resultSummary: '' },
-        { sequence: 7, tool: '말한 사람 확인', reasonSummary: '“이렇게 올릴게요” → 승인', resultSummary: '' },
-        { sequence: 8, tool: 'create_rule_vote', reasonSummary: '오후 9시 팀 대화창에 이름 없이 올렸어요', resultSummary: '' },
+        { sequence: 1, tool: '1:1 고충 접수', reasonSummary: '유형: 지각 · 원문은 본인만', resultSummary: '성공' },
+        { sequence: 2, tool: 'get_attendance_stats', reasonSummary: '최근 3회 회의 평균 20분 늦게 시작', resultSummary: '성공' },
+        { sequence: 3, tool: '규칙 제안 초안 작성', reasonSummary: '팀 매니저 에이전트가 선택지 2개를 만들었어요', resultSummary: '성공' },
+        { sequence: 4, tool: '검토 에이전트 · 1차', reasonSummary: '반려: “누가 말했는지 짐작돼요”', resultSummary: '거절: REVIEW_FAILED' },
+        { sequence: 5, tool: '다시 쓰기 (1/2)', reasonSummary: '팀 전체 평균·횟수로만 말하도록 고쳤어요', resultSummary: '성공' },
+        { sequence: 6, tool: '검토 에이전트 · 2차', reasonSummary: '통과: 추정 불가 · 지목 없음', resultSummary: '성공' },
+        { sequence: 7, tool: '말한 사람 확인', reasonSummary: '“이렇게 올릴게요” → 승인', resultSummary: '성공' },
+        { sequence: 8, tool: 'create_rule_vote', reasonSummary: '오후 9시 팀 대화창에 이름 없이 올렸어요', resultSummary: '성공' },
       ],
       finalAction: 'create_rule_vote',
       review: { passed: true, reasonCategory: null },
@@ -324,6 +323,10 @@ export const db = {
     msg('pm1', 'COMPLAINT', '지훈이 맨날 회의에 늦어서 짜증나요. 근데 직접 말하긴 좀 그래요.', '2026-11-27T19:40:00+09:00', { senderKind: 'MEMBER', senderMemberId: 'm1' }),
     msg('pm2', 'REPLY', '말씀해 주셔서 고마워요. 최근 회의 기록을 보고, 누가 말했는지 모르게 팀 규칙으로 제안해 볼게요.', '2026-11-27T19:41:00+09:00', { approvalId: 'ap1' }),
   ] as T.Message[],
+  // A074 응답. 시안 6-6처럼 승인 대기(AWAITING_APPROVAL) 한 건이에요. 원문은 없고 에이전트에게 주는 최소 요약만 있어요.
+  complaints: [
+    { id: 'c1', category: 'ATTENDANCE', status: 'AWAITING_APPROVAL', mySummary: '회의 시작이 자주 늦어져서 힘들어요', approvalId: 'ap1', resultVoteId: null, nextCheckAt: null },
+  ] as T.Complaint[],
   approval: {
     id: 'ap1',
     proposalVersion: 2,
@@ -400,8 +403,9 @@ function task(id: string, title: string, assignee: string | null, dueAt: string,
     requiredSkills: [],
   };
 }
+// sequence는 BE처럼 숫자 문자열이어야 해요(화면이 BigInt로 비교해요). 'ms3' -> '3'.
 function msg(id: string, kind: string, body: string, createdAt: string, extra: Partial<T.Message> = {}): T.Message {
-  return { id, roomId: 'r1', sequence: id, senderKind: 'AGENT', senderMemberId: null, kind, body, createdAt, voteId: null, assignmentOfferId: null, approvalId: null, traceAvailable: false, ...extra };
+  return { id, roomId: 'r1', sequence: id.replace(/\D/g, '') || '0', senderKind: 'AGENT', senderMemberId: null, kind, body, createdAt, voteId: null, assignmentOfferId: null, approvalId: null, traceAvailable: false, ...extra };
 }
 function rm(memberId: string, nickname: string, initial: number, received: number, onTime: number, late: number, handed: number, attended: number, total: number, explanation: string | null, confirmed: boolean): T.ReportMember {
   const ids = (p: string, n: number) => Array.from({ length: n }, (_, i) => `${memberId}-${p}${i}`);
