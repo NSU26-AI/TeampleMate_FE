@@ -627,9 +627,10 @@ export const extras = {
   taskOrigin: (taskId: string) => (live ? undefined : db.taskOrigin[taskId]),
   aiStep: (stepId: string) => !live && db.aiSuggestedSteps.has(stepId),
   workload: () => (live ? [] : db.workload),
-  ruleNote: () => db.ruleNote,
+  ruleNote: () => (live ? '' : db.ruleNote),
   readinessRemaining: (taskId: string) => (live ? undefined : db.readinessRemaining[taskId]),
   lateArrivals: (memberId: string) => (live ? undefined : db.lateArrivals[memberId]),
   firstLogin: () => (live ? false : db.firstLogin),
-  kakaoNickname: () => db.kakaoNickname,
+  // 실제 서버에서는 시연용 이름을 쓰지 않고 내 정보(A006)의 닉네임이 기본값이에요.
+  kakaoNickname: () => (live ? '' : db.kakaoNickname),
 };
