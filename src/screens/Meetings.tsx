@@ -674,6 +674,10 @@ export function Minutes({ roomId, meetingId }: { roomId: string; meetingId: stri
   const deferred = mn.decisions.filter((d) => d.status === 'DEFERRED');
   const open = (devil.data ?? []).filter((c) => c.status === 'OPEN');
   const unmapped = mn.speakers.some((s) => !s.memberId);
+  // A051 회의록 확정은 방장만 가능해요(BE MinutesConfirmService: 방장이 아니면 403).
+  // 방장이 아닌 사람은 회의록이 아직 DRAFT 일 때 확정을 누를 수 없으니 안내만 보여요.
+  const iAmOwner = (members.data ?? []).some((x) => x.id === myMemberId(roomId) && x.role === 'OWNER');
+  const waitingOwner = mn.state === 'DRAFT' && !iAmOwner;
   const next = async () => {
     setError(null);
     try {
@@ -699,7 +703,13 @@ export function Minutes({ roomId, meetingId }: { roomId: string; meetingId: stri
         </span>
       }
       back={`/rooms/${roomId}`}
-      footer={<Button onClick={next} disabled={confirm.isPending}>할 일 배분안 보기</Button>}
+      footer={
+        waitingOwner ? (
+          <Button disabled>방장이 회의록을 확정하면 볼 수 있어요</Button>
+        ) : (
+          <Button onClick={next} disabled={confirm.isPending}>할 일 배분안 보기</Button>
+        )
+      }
       nav={{ roomId, active: 'minutes' }}
     >
       {error && <Notice title="회의록을 확정하지 못했어요">{error}</Notice>}

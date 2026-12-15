@@ -222,6 +222,9 @@ export function TaskDetail({ roomId, taskId }: { roomId: string; taskId: string 
   const done = t.steps.filter((x) => x.completedAt).length;
   const rubric = (assignment.data?.confirmed ?? assignment.data?.draft)?.rubricItems.filter((r) => r.id && t.rubricItemIds.includes(r.id)) ?? [];
   const mine = t.assigneeMemberId === myMemberId(roomId);
+  // A061·A062 단계 추가·체크는 현재 담당자 또는 방장만 가능해요(BE TaskEditGuard.lockForEdit: 아니면 403).
+  const iAmOwner = (members.data ?? []).some((x) => x.id === myMemberId(roomId) && x.role === 'OWNER');
+  const canEdit = mine || iAmOwner;
   const toggle = async (step: T.TaskStep, version = t.version): Promise<T.Task | null> => {
     setError(null);
     try {
@@ -293,7 +296,7 @@ export function TaskDetail({ roomId, taskId }: { roomId: string; taskId: string 
             const on = Boolean(step.completedAt);
             return (
               <li key={step.id}>
-                <button type="button" className={`check-item${on ? ' check-item--on' : ''}`} aria-pressed={on} onClick={() => toggle(step)} disabled={check.isPending}>
+                <button type="button" className={`check-item${on ? ' check-item--on' : ''}`} aria-pressed={on} onClick={() => toggle(step)} disabled={check.isPending || !canEdit}>
                   <span className="check-box" aria-hidden="true">{on && <Icon name="check" size={14} />}</span>
                   <span className="grow">{step.text}</span>
                   {extras.aiStep(step.id) && <Chip tone="ai" icon="sparkle">AI 제안</Chip>}
@@ -306,9 +309,9 @@ export function TaskDetail({ roomId, taskId }: { roomId: string; taskId: string 
           <div className="row">
             <input className="field" autoFocus value={text} placeholder="단계를 적어 주세요" onChange={(e) => setText(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addStep()} onBlur={addStep} />
           </div>
-        ) : (
+        ) : canEdit ? (
           <button type="button" className="link-btn" onClick={() => setAdding(true)}>+ 단계 추가</button>
-        )}
+        ) : null}
       </Card>
       {error && <Notice title="저장하지 못했어요">{error}</Notice>}
       {/* 팔로업 기록: 시안은 카드가 아니라 제목 + 세로 타임라인(에이전트=보라 점, 팀원=주황 점) */}
