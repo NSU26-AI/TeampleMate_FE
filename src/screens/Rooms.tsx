@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, QrCode, Screen, SectionLabel, Toggle } from '../components/ui';
 import { api } from '../api/endpoints';
-import { USE_MOCK, errorMessage } from '../api/client';
+import { ApiError, USE_MOCK, errorMessage } from '../api/client';
 import type * as T from '../api/types';
 import {
   extras,
@@ -11,6 +11,7 @@ import {
   myMemberId,
   useCreateRoom,
   useInvite,
+  useRenameMyRoomNickname,
   useInvitePreview,
   useJoinRoom,
   useMe,
@@ -215,6 +216,10 @@ export function RoomInvite({ roomId }: { roomId: string }) {
   const room = useRoom(roomId);
   const members = useMembers(roomId);
   const invite = useInvite(roomId);
+  const rename = useRenameMyRoomNickname(roomId);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [renameError, setRenameError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const url = invite.data?.url ?? '';
   const copy = async () => {
@@ -278,10 +283,39 @@ export function RoomInvite({ roomId }: { roomId: string }) {
                   <span className="muted small ellipsis">{m.skills.join(' · ') || '할 줄 아는 것 없음'}</span>
                 </span>
                 {shared !== undefined && <Chip tone={shared ? 'ok' : 'warn'}>{shared ? '시간표 공유' : '시간표 대기'}</Chip>}
+                {m.id === myMemberId(roomId) && (
+                  <Button variant="secondary" small onClick={() => { setDraft(m.nickname); setRenameError(null); setEditing(true); }}>이름 변경</Button>
+                )}
               </li>
             );
           })}
         </ul>
+        {editing && (
+          // 이 방에서만 쓰는 이름이에요(프로필 이름과는 따로). 2~10자, 같은 방에서 겹치면 서버가 409로 거절해요.
+          <form
+            className="stack"
+            style={{ gap: 8, marginTop: 12 }}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const check = checkNickname(draft);
+              if (!check.ok) return setRenameError(NICKNAME_ERROR[check.reason]);
+              setRenameError(null);
+              try {
+                await rename.mutateAsync({ nickname: draft.trim() });
+                setEditing(false);
+              } catch (err) {
+                setRenameError(err instanceof ApiError && err.code === 'NICKNAME_TAKEN' ? '이 방에 같은 이름이 있어요. 다른 이름으로 바꿔 주세요.' : errorMessage(err));
+              }
+            }}
+          >
+            <input className="field" value={draft} onChange={(e) => setDraft(e.target.value)} aria-label="이 방에서 쓸 이름" maxLength={20} autoFocus />
+            {renameError && <p className="form-field__error">{renameError}</p>}
+            <div className="row">
+              <Button variant="secondary" type="button" onClick={() => setEditing(false)}>취소</Button>
+              <Button type="submit" disabled={rename.isPending}>저장</Button>
+            </div>
+          </form>
+        )}
       </Card>
     </Screen>
   );

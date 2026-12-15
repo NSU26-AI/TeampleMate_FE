@@ -109,9 +109,16 @@ async function ensureProfile() {
   }
 }
 function findMe(roomId: string, members: T.Member[]) {
-  const nick = roomNicknames()[roomId] ?? profileNickname;
-  const me = members.find((m) => m.nickname === nick && m.status !== 'LEFT');
-  if (me) myIdByRoom[roomId] = me.id;
+  // 서버의 멤버 목록에는 "이게 나"라는 표시가 없어서 닉네임으로 찾아요. 방에서 쓰는 이름은 프로필 이름과 다를 수 있으므로
+  // ① 이 방에서 마지막으로 확인된 이름 → ② 프로필 이름 순서로 찾고, 찾으면 이 방의 이름으로 기억해 둬요.
+  // (프로필 이름을 나중에 바꿔도 이미 아는 방에서는 계속 '나'를 찾을 수 있어요.)
+  const active = members.filter((m) => m.status !== 'LEFT');
+  const known = roomNicknames()[roomId];
+  const me = (known ? active.find((m) => m.nickname === known) : undefined) ?? (profileNickname ? active.find((m) => m.nickname === profileNickname) : undefined);
+  if (me) {
+    myIdByRoom[roomId] = me.id;
+    if (known !== me.nickname) rememberRoomNickname(roomId, me.nickname);
+  }
   lastRoomId = roomId;
   return members;
 }
@@ -219,6 +226,20 @@ export const useRooms = () => q(['rooms'], () => api.rooms().then((p) => p.items
 export const useRoom = (roomId: string) => q(['room', roomId], () => api.room(roomId), () => db.rooms.find((r) => r.id === roomId) ?? db.rooms[0]);
 export const useMembers = (roomId: string, enabled = true) =>
   q(['members', roomId], () => ensureProfile().then(() => api.members(roomId)).then((list) => findMe(roomId, list)), () => db.members[roomId] ?? db.members.r1, enabled);
+/** 이 방에서 쓰는 내 이름 바꾸기(A025, PATCH /rooms/{roomId}/members/me). 바꾸면 방 안에서 '나'를 찾는 이름도 같이 갱신해요. */
+export const useRenameMyRoomNickname = (roomId: string) =>
+  useAct(
+    (b: T.MemberName) => api.updateMyRoomNickname(roomId, b),
+    (b) => {
+      const me = (db.members[roomId] ?? db.members.r1).find((m) => m.id === ME_MEMBER_ID);
+      if (me) me.nickname = b.nickname;
+      return me as T.Member;
+    },
+    [['members', roomId]],
+    (_c, m) => {
+      if (live && m) rememberRoomNickname(roomId, m.nickname);
+    },
+  );
 export const useCreateRoom = () =>
   useAct((b: T.RoomInput) => api.createRoom(b), (b) => {
     const room: T.Room = { ...db.rooms[0], id: `r${Date.now()}`, name: b.name, deadlineAt: b.deadlineAt, progressPercent: 0, phase: 'PLANNING', isDemo: false, nextMeetingId: null, nextMilestoneId: null };
