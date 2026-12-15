@@ -57,7 +57,9 @@ function ProfileForm({ kakaoNickname, initialSkills, initialNotify }: { kakaoNic
     try {
       let notificationEnabled = notifyEnabled;
       if (notifyEnabled) notificationEnabled = await enablePush();
-      await save.mutateAsync({ nickname: nickname.trim(), skills, notificationEnabled });
+      const saved = await save.mutateAsync({ nickname: nickname.trim(), skills, notificationEnabled });
+      // 프로필을 한 번 저장했다는 표시(첫 로그인 안내가 다시 프로필로 보내지 않게). 사용자별로 구분해요.
+      if (saved?.id) localStorage.setItem(`tm.profileDone.${saved.id}`, '1');
       navigate('/timetable/upload');
     } catch (e) {
       setServerError(errorMessage(e));

@@ -53,6 +53,14 @@ const RING_COLORS = ['#f478b8', '#9260f4', '#ff9142'];
 export function Home() {
   const me = useMe();
   const rooms = useRooms();
+  // 첫 로그인 안내: 확정된 시간표가 아직 없는 사용자는 온보딩(프로필 → 시간표 등록)으로 보내요(기획서 1-2 → 2-1).
+  // 프로필을 이미 저장했으면 바로 시간표 올리기로, 아니면 닉네임 확인(1-2)부터예요. 시연 모드는 시안 데이터라 건너뛰어요.
+  const timetable = useTimetable(!isMock);
+  const noTimetable = timetable.error instanceof ApiError && timetable.error.status === 404;
+  useEffect(() => {
+    if (isMock || !noTimetable || !me.data) return;
+    navigate(localStorage.getItem(`tm.profileDone.${me.data.id}`) ? '/timetable/upload' : '/profile', { replace: true });
+  }, [noTimetable, me.data]);
   const firstRoom = rooms.data?.[0];
   // 방이 아직 없으면(실제 서버) 할 일·멤버를 부르지 않아요. 없는 방 ID로 부르면 오류가 나요.
   const tasks = useTasks(firstRoom?.id ?? 'r1', !!firstRoom || isMock);
