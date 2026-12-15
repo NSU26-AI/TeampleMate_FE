@@ -1,3 +1,8 @@
+<<<<<<< HEAD
+=======
+import { useEffect } from 'react';
+import { useLoggedOut } from './data/hooks';
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
 import { Router } from './router';
 import { Login, ScheduleNew, TimetableClassEdit, TimetableReading, TimetableReview, TimetableUpload } from './screens/Onboarding';
 import { ProfileSetup } from './screens/ProfileSetup';
@@ -10,8 +15,11 @@ import { Readiness, ReportScreen } from './screens/Wrapup';
 import { ScreenIndex, SCREEN_LIST } from './screens/ScreenIndex';
 import { Screen, Notice, Button } from './components/ui';
 import { navigate } from './router';
+<<<<<<< HEAD
 import { useEffect } from 'react';
 import { setSignedOutHandler } from './api/client';
+=======
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
 
 const R = '/rooms/:roomId';
 const M = `${R}/meetings/:meetingId`;
@@ -59,6 +67,7 @@ function NotFound() {
   );
 }
 
+<<<<<<< HEAD
 export function App() {
   // 로그인이 풀렸으면(refresh도 실패) 로그인 화면으로 보내요. 초대 미리보기(A028)는 로그인 없이 볼 수 있어서 제외해요.
   useEffect(() => {
@@ -71,6 +80,33 @@ export function App() {
   }, []);
   return (
     <>
+=======
+// 로그인 없이 열 수 있는 화면: 로그인, 초대 링크 미리보기(입장 화면이 자체 처리), 화면 목록
+const PUBLIC_PATHS = [/^\/login$/, /^\/invite\//, /^\/screens$/];
+
+/**
+ * 실제 API 모드에서 로그인이 안 된 채(내 정보 401) 보호된 화면을 열면 로그인 화면(1-1)으로 보내요.
+ * 이게 없으면 앱을 처음 열 때 홈(`/`)이 401 오류만 보여줘요. 로그인 상태는 refresh 쿠키가 있으면 client.ts가 알아서 갱신해요.
+ */
+function AuthGate() {
+  const loggedOut = useLoggedOut();
+  useEffect(() => {
+    const check = () => {
+      const path = window.location.hash.replace(/^#/, '').split('?')[0] || '/';
+      if (loggedOut && !PUBLIC_PATHS.some((re) => re.test(path))) navigate('/login', { replace: true });
+    };
+    check();
+    window.addEventListener('hashchange', check);
+    return () => window.removeEventListener('hashchange', check);
+  }, [loggedOut]);
+  return null;
+}
+
+export function App() {
+  return (
+    <>
+      <AuthGate />
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
       <Router routes={routes} notFound={<NotFound />} />
       {import.meta.env.DEV && (
         <a className="dev-fab" href="#/screens" aria-label={`화면 목록 (${SCREEN_LIST.length}개)`}>

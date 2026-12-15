@@ -16,7 +16,10 @@ import {
   useMe,
   useMeetings,
   useMembers,
+<<<<<<< HEAD
   isMock,
+=======
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   useMessages,
   usePlan,
   useReadiness,
@@ -39,11 +42,17 @@ export function Home() {
   const me = useMe();
   const rooms = useRooms();
   const firstRoom = rooms.data?.[0];
+<<<<<<< HEAD
   // 방이 아직 없으면(실제 서버) 할 일·멤버를 부르지 않아요. 없는 방 ID로 부르면 오류가 나요.
   const tasks = useTasks(firstRoom?.id ?? 'r1', !!firstRoom || isMock);
   useMembers(firstRoom?.id ?? 'r1', !!firstRoom || isMock); // 내 멤버 ID를 알아내려고 불러요
   const meId = myMemberId(firstRoom?.id);
   const myToday = (tasks.data ?? []).filter((t) => !!meId && t.assigneeMemberId === meId);
+=======
+  // 실제 모드에서는 방이 없으면 할 일을 부르지 않아요 (시연용 'r1'로 대신하지 않음).
+  const tasks = useTasks(firstRoom?.id ?? 'r1', USE_MOCK || Boolean(firstRoom));
+  const myToday = (tasks.data ?? []).filter((t) => t.assigneeMemberId === myMemberId());
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   const doneCount = myToday.filter((t) => t.status === 'DONE').length;
   const todayTotal = Math.min(3, myToday.length);
   const todayDone = Math.min(doneCount, todayTotal);
@@ -55,7 +64,11 @@ export function Home() {
         <Avatar name={name || '나'} size={44} />
         <div className="grow">
           <span className="muted small">안녕하세요!</span>
+<<<<<<< HEAD
           <strong className="home-head__name">{extras.fullName(meId, name.replace(/[^\p{L}\p{N} ]/gu, ''))}</strong>
+=======
+          <strong className="home-head__name">{extras.fullName(myMemberId(), name.replace(/[^\p{L}\p{N} ]/gu, ''))}</strong>
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
         </div>
         <button type="button" className="icon-btn" aria-label="프로필 설정" onClick={() => navigate('/profile')}>
           <Icon name="user" size={20} />
@@ -128,8 +141,13 @@ function upcomingMeetings(rooms: T.Room[]) {
 export function RoomNew() {
   const create = useCreateRoom();
   const me = useMe();
+<<<<<<< HEAD
   const [name, setName] = useState('AI 경진대회 팀');
   const [deadline, setDeadline] = useState('2026-12-17');
+=======
+  const [name, setName] = useState(USE_MOCK ? 'AI 경진대회 팀' : '');
+  const [deadline, setDeadline] = useState(USE_MOCK ? '2026-12-17' : '');
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   const [error, setError] = useState<string | null>(null);
   const valid = name.trim().length > 0 && name.trim().length <= 30 && deadline >= today();
   const submit = async (thenUpload: boolean) => {
@@ -301,9 +319,15 @@ export function InviteJoin({ token }: { token: string }) {
     <Screen bare footer={footer}>
       <div className="invite-hero">
         <Avatar name={p.roomName} size={64} />
+<<<<<<< HEAD
         <span className="muted">안민영님이 초대했어요</span>
         <h1 className="invite-hero__title">{p.roomName}</h1>
         <span className="muted small">{USE_MOCK ? 'AI Agent 경진대회 출품 팀 ' : ''}{USE_MOCK ? '11/22' : ''} – {formatShortDay(p.deadlineAt)} · 마감 {dLabel(p.deadlineAt)}</span>
+=======
+        <span className="muted">{USE_MOCK ? '안민영님이 초대했어요' : '팀플 방에 초대받았어요'}</span>
+        <h1 className="invite-hero__title">{p.roomName}</h1>
+        <span className="muted small">{USE_MOCK ? 'AI Agent 경진대회 출품 팀 11/22 – ' : ''}{formatShortDay(p.deadlineAt)} · 마감 {dLabel(p.deadlineAt)}</span>
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
         {USE_MOCK && (
           <div className="row" style={{ justifyContent: 'center' }}>
             <span className="avatars"><Avatar name="민" size={26} /><Avatar name="지" size={26} tone="ai" /></span>
@@ -317,7 +341,11 @@ export function InviteJoin({ token }: { token: string }) {
             <span className="icon-circle"><Icon name="calendar" size={18} /></span>
             <div className="grow">
               <strong>내 시간표 공유</strong>
+<<<<<<< HEAD
               <p className="muted small" style={{ margin: 0 }}>2026년 2학기 · 수업 {classes}개 · 알바 {works}개</p>
+=======
+              <p className="muted small" style={{ margin: 0 }}>{USE_MOCK ? '2026년 2학기 · ' : ''}수업 {classes}개 · 알바 {works}개</p>
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
             </div>
             <Toggle checked={share} onChange={setShare} label="내 시간표 공유" />
           </div>
@@ -386,7 +414,11 @@ export function RoomHome({ roomId }: { roomId: string }) {
       {alert && (
         <button type="button" className="agent-alert" onClick={() => navigate(`/rooms/${roomId}/agent`)}>
           <Avatar name="AI" size={28} tone="ai" />
+<<<<<<< HEAD
           <span className="grow">API 명세서가 하루 밀렸어요. 재배분 투표에 참여해주세요.</span>
+=======
+          <span className="grow">{USE_MOCK ? 'API 명세서가 하루 밀렸어요. 재배분 투표에 참여해주세요.' : alert.body}</span>
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
           <Icon name="chevron-right" size={18} />
         </button>
       )}
@@ -437,9 +469,18 @@ export function RoomHome({ roomId }: { roomId: string }) {
         </Link>
       )}
 
+<<<<<<< HEAD
       <Card title="이번 주 공통 빈 시간" aside={<Link to={`/rooms/${roomId}/meetings/new`} className="link-btn">자세히</Link>}>
         <FreeHeat compact />
       </Card>
+=======
+      {/* 겹침 표는 시연용 값이라, 실제 모드에서는 '회의 시간 찾기'(busy-slots 계산) 화면에서만 보여줘요. */}
+      {USE_MOCK && (
+        <Card title="이번 주 공통 빈 시간" aside={<Link to={`/rooms/${roomId}/meetings/new`} className="link-btn">자세히</Link>}>
+          <FreeHeat compact />
+        </Card>
+      )}
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
     </Screen>
   );
 }
@@ -512,6 +553,7 @@ export function AssignmentUpload({ roomId }: { roomId: string }) {
       setError(errorMessage(e));
     }
   };
+<<<<<<< HEAD
   // 지금 백엔드에는 안내문 읽기(A031~A036)가 없어요. 실제 서버 모드에서는 먼저 알려 주고 방으로 보내요.
   if (!USE_MOCK)
     return (
@@ -519,6 +561,8 @@ export function AssignmentUpload({ roomId }: { roomId: string }) {
         <Notice title="안내문 읽기는 아직 준비 중이에요">서버에 과제 안내문 읽기와 계획 만들기 기능이 아직 없어요. 방은 만들어졌으니 팀원 초대와 할 일부터 시작할 수 있어요.</Notice>
       </Screen>
     );
+=======
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   return (
     <Screen title="과제 안내문 올리기" back={`/rooms/${roomId}`} footer={<Button onClick={start} disabled={!hasMain || pct !== null}>{pct !== null ? `안내문 읽는 중 ${pct}%` : '안내문 읽기'}</Button>}>
       <p className="lead">안내문을 올리면 AI가 마감일, 제출물, 평가 항목을 읽어 계획 초안을 만들어요.</p>

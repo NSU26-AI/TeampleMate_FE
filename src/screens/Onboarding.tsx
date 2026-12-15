@@ -4,9 +4,15 @@ import { useQueryClient } from '@tanstack/react-query';
 import { Icon } from '../components/Icon';
 import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Ring, Screen, Segmented } from '../components/ui';
 import { api } from '../api/endpoints';
+<<<<<<< HEAD
 import { USE_MOCK, errorMessage, refreshAccessToken } from '../api/client';
 import type * as T from '../api/types';
 import { extras, readTimetable, useAddScheduleEvent, useConfirmTimetable, useScheduleEvents, useTimetableDraftQuery } from '../data/hooks';
+=======
+import { USE_MOCK, errorMessage } from '../api/client';
+import type * as T from '../api/types';
+import { TIMETABLE_DRAFT_KEY, extras, readTimetable, useAddScheduleEvent, useConfirmTimetable, useScheduleEvents, useTimetable, useTimetableById } from '../data/hooks';
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
 import { formatDayWithWeekday, formatFullDate, fromDateInput } from '../lib/date';
 import { navigate } from '../router';
 
@@ -14,6 +20,7 @@ import { navigate } from '../router';
 export const PENDING_INVITE_KEY = 'tm.pendingInvite';
 
 // ── 1-1 ───────────────────────────────────────────────
+<<<<<<< HEAD
 /** 로그인한 뒤 갈 곳. 초대 링크로 왔으면 그 방, 처음이면 프로필, 아니면 홈이에요. */
 function afterLoginPath() {
   const invite = sessionStorage.getItem(PENDING_INVITE_KEY);
@@ -40,17 +47,31 @@ export function Login() {
       alive = false;
     };
   }, []);
+=======
+export function Login() {
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   const start = async () => {
     setError(null);
     setBusy(true);
     try {
       if (USE_MOCK) {
+<<<<<<< HEAD
         navigate(afterLoginPath(), { replace: true });
         return;
       }
       const { authorizeUrl } = await api.kakaoAuthorizeUrl();
       // assign이 아니라 replace: 카카오에서 돌아온 뒤 뒤로 가기를 눌러도 로그인 화면으로 돌아오지 않게 해요.
       window.location.replace(authorizeUrl);
+=======
+        const invite = sessionStorage.getItem(PENDING_INVITE_KEY);
+        navigate(invite ? `/invite/${invite}` : extras.firstLogin() ? '/profile' : '/');
+        return;
+      }
+      const { authorizeUrl } = await api.kakaoAuthorizeUrl();
+      window.location.assign(authorizeUrl);
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
     } catch (e) {
       setError(errorMessage(e));
       setBusy(false);
@@ -59,7 +80,11 @@ export function Login() {
   return (
     <Screen bare footer={
       <div className="stack" style={{ gap: 12 }}>
+<<<<<<< HEAD
         <Button variant="kakao" icon="chat" onClick={start} disabled={busy || checking}>카카오로 시작하기</Button>
+=======
+        <Button variant="kakao" icon="chat" onClick={start} disabled={busy}>카카오로 시작하기</Button>
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
         <p className="muted small center">시작하면 이용약관과 개인정보 처리방침에 동의하는 것으로 봐요.</p>
       </div>
     }>
@@ -92,10 +117,22 @@ export function Login() {
 // ── 시간표 편집 상태 (2-3 ↔ 2-4가 같은 초안을 봐요) ─────────────
 function useTimetableDraft() {
   const qc = useQueryClient();
+<<<<<<< HEAD
   // 방금 읽은 초안(작업 결과)을 보여줘요. 백엔드의 current는 확정된 시간표만 돌려줘요.
   const tt = useTimetableDraftQuery();
   const update = (fn: (events: T.ScheduleEvent[]) => T.ScheduleEvent[]) =>
     qc.setQueriesData<T.Timetable>({ queryKey: ['timetable-draft'] }, (old) => (old ? { ...old, events: fn(old.events) } : old));
+=======
+  // 실제 API에서는 읽기 작업이 만든 초안(DRAFT)을 ID로 불러요. 확정 전에는 A013(current)이 항상 404예요.
+  // 초안 ID가 없으면(직접 입력, 시연 데이터) 확정된 시간표를 그대로 써요.
+  const draftId = USE_MOCK ? null : sessionStorage.getItem(TIMETABLE_DRAFT_KEY);
+  const draft = useTimetableById(draftId);
+  const current = useTimetable(draftId === null);
+  const tt = draftId !== null ? draft : current;
+  const key = draftId !== null ? ['timetable', 'draft', draftId] : ['timetable'];
+  const update = (fn: (events: T.ScheduleEvent[]) => T.ScheduleEvent[]) =>
+    qc.setQueryData<T.Timetable>(key, (old) => (old ? { ...old, events: fn(old.events) } : old));
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
   return { tt, update };
 }
 const SEMESTER = '2026년 2학기';
@@ -129,6 +166,10 @@ export function TimetableUpload() {
       if (!USE_MOCK && file) {
         const uploaded = await api.uploadFile(file, 'TIMETABLE');
         sessionStorage.setItem('tm.timetableFile', uploaded.id);
+<<<<<<< HEAD
+=======
+        sessionStorage.removeItem(TIMETABLE_DRAFT_KEY); // 이전에 읽은 초안이 남아 있으면 지워요
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
       }
       navigate('/timetable/reading');
     } catch (e) {
@@ -191,7 +232,15 @@ export function TimetableReading() {
       .then((job) => {
         if (cancelled.current) return;
         if (job && job.status === 'FAILED') setError(job.manualEntryAvailable ? '사진을 읽지 못했어요. 직접 입력할 수 있어요.' : '사진을 읽지 못했어요. 다른 사진으로 다시 해주세요.');
+<<<<<<< HEAD
         else navigate('/timetable/review', { replace: true });
+=======
+        else {
+          // 읽기 작업이 만든 시간표 초안 ID(A010 resourceId)를 기억해 두면 2-3 화면이 그 초안을 불러와요.
+          if (job?.resourceId) sessionStorage.setItem(TIMETABLE_DRAFT_KEY, job.resourceId);
+          navigate('/timetable/review', { replace: true });
+        }
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
       })
       .catch((e) => !cancelled.current && setError(errorMessage(e)));
     return () => { cancelled.current = true; };
@@ -257,6 +306,10 @@ export function TimetableReview() {
         id: tt.data!.id,
         body: { version: tt.data!.version, events: events.map(({ id: _id, ...rest }) => ({ ...rest, validFrom: rest.validFrom ?? '2026-09-01', validUntil: rest.validUntil ?? '2026-12-21' })) },
       });
+<<<<<<< HEAD
+=======
+      sessionStorage.removeItem(TIMETABLE_DRAFT_KEY); // 확정했으니 이제 확정본(current)을 써요
+>>>>>>> b5ef043a5e0ff5080e9ddffe50e584d65e2bf96f
       // 3-4 초대 화면에서 시간표 등록하러 왔다면 그 초대 화면으로 돌아가요.
       const invite = sessionStorage.getItem(PENDING_INVITE_KEY);
       navigate(invite ? `/invite/${invite}` : '/');
