@@ -509,7 +509,7 @@ export function RoomHome({ roomId }: { roomId: string }) {
     if (rememberedReport) return navigate(`/rooms/${roomId}/reports/${rememberedReport}`);
     // 생성(A081)은 방장만 가능하고, 방 단계가 마무리(WRAP_UP·CLOSED)일 때만 열려요(아니면 409 INVALID_STATE).
     if (!iAmOwner) return setReportNote('방장이 만든 리포트를 이 기기에서는 찾을 수 없어요. 방장에게 리포트 주소를 받아 열어 주세요.');
-    if (!canCreateReport(r.phase)) return setReportNote('프로젝트가 마무리 단계가 되면 만들 수 있어요.');
+    if (!canCreateReport(r.phase, r.isDemo)) return setReportNote('프로젝트가 마무리 단계가 되면 만들 수 있어요.');
     navigate(`/rooms/${roomId}/report/new`);
   };
   return (
