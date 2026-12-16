@@ -85,9 +85,11 @@ export function AgentRoom({ roomId }: { roomId: string }) {
   const [demoNote, setDemoNote] = useState<{ ok: boolean; text: string } | null>(null);
   const end = useRef<HTMLDivElement>(null);
   // 새 메시지가 오면 맨 아래로. 효과 함수가 값을 반환하면 React가 정리 함수로 착각하므로 중괄호로 감싸 반환하지 않아요.
+  // 투표 카드는 메시지가 먼저 오고 투표 정보(votes)가 나중에 와서 카드가 그려지며 높이가 늘어나요.
+  // 메시지 개수만 보면 그 뒤에 스크롤이 맨 아래로 가지 않아 새 카드가 화면 밖에 남아서, 투표 개수도 함께 봐요.
   useEffect(() => {
     end.current?.scrollIntoView({ block: 'end' });
-  }, [messages.data?.length]);
+  }, [messages.data?.length, votes.data?.length]);
   const list = messages.data ?? [];
   let lastDay = '';
   // 팔로업 답장 연결: BE는 replyToMessageId가 있어야 이 글을 팔로업의 첫 답장으로 기록하고 답장 분류(막힘·완료 등)를 시작해요.
