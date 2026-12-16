@@ -46,4 +46,6 @@ export function recalledReportId(roomId: string): string | null {
 }
 
 /** 방 단계가 마무리인지. BE ReportService.WRAP_UP_PHASES(WRAP_UP, CLOSED)와 같아야 해요. */
-export const canCreateReport = (phase: string) => phase === 'WRAP_UP' || phase === 'CLOSED';
+export const canCreateReport = (phase: string, isDemo = false) =>
+  // 데모 방은 단계와 상관없이 만들 수 있어요(BE 가 데모 방은 방 단계 확인을 건너뛰어요, 이슈 #153).
+  isDemo || phase === 'WRAP_UP' || phase === 'CLOSED';
