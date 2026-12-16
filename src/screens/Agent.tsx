@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import '../styles/agent.css';
 import { Icon } from '../components/Icon';
 import { Avatar, Button, Chip, ErrorBox, Loading, Notice, Screen, Sheet } from '../components/ui';
-import { errorMessage } from '../api/client';
+import { ApiError, errorMessage } from '../api/client';
 import type * as T from '../api/types';
 import {
   isMock,
@@ -91,14 +91,25 @@ export function AgentRoom({ roomId }: { roomId: string }) {
   const list = messages.data ?? [];
   let lastDay = '';
   // 팔로업 답장 연결: BE는 replyToMessageId가 있어야 이 글을 팔로업의 첫 답장으로 기록하고 답장 분류(막힘·완료 등)를 시작해요.
-  // 값이 없으면 그냥 대화로만 저장돼 재배분이 시작되지 않아요. 나에게 온 가장 최근 팔로업 질문 중 내가 아직 답하지 않은 것을 찾아 붙여요.
+  // 값이 없으면 그냥 대화로만 저장돼 재배분이 시작되지 않아요.
+  // 메시지 응답에는 "이 질문이 누구에게 간 것인지"가 없고(BE MessageResponse 확인), 질문 문장에도 이름이 항상 들어가진 않아요.
+  // 그래서 이름으로 추정하지 않고, 최근 팔로업 질문을 새것부터 하나씩 붙여 보내요.
+  // BE ReplyService는 대상이 아닌 사람이 답하면 아무것도 저장하지 않고 403만 돌려주고, 이미 답한 질문에 다시 답하면 평범한 대화로 저장해요.
+  // 그래서 403이면 다음 질문으로 넘어가고, 모두 403이면(내게 온 질문이 없으면) 그냥 대화로 보내요.
   const me = members.data?.find((x) => x.id === myMemberId(roomId));
   // A089(데모 시간 이동)는 방장만 할 수 있어요(아니면 403). 처음부터 방장에게만 버튼을 보여요.
   const isOwner = me?.role === 'OWNER';
-  const myLast = list.filter((m) => m.senderKind === 'MEMBER' && m.senderMemberId === me?.id).at(-1);
-  const pendingFollowup = me
-    ? list.filter((m) => m.kind === 'FOLLOWUP' && m.body.startsWith(me.nickname) && (!myLast || BigInt(m.sequence) > BigInt(myLast.sequence))).at(-1)
-    : undefined;
+  const followupCandidates = list.filter((m) => m.kind === 'FOLLOWUP').slice(-5).reverse();
+  const sendMessage = async (text: string) => {
+    for (const q of followupCandidates) {
+      try {
+        return await send.mutateAsync({ text, replyToMessageId: q.id });
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 403)) throw e;
+      }
+    }
+    return send.mutateAsync({ text });
+  };
   return (
     <Screen
       title={<AgentHeader title="팀플메이트" sub={`${room.data?.name ?? ''} · 팀원 ${members.data?.length ?? 0}`} />}
@@ -111,7 +122,7 @@ export function AgentRoom({ roomId }: { roomId: string }) {
             <Icon name="lock" size={14} strokeWidth={2.2} /> 1:1 대화
             <span>나와 에이전트만 볼 수 있어요</span>
           </button>
-          <Composer placeholder="팀플메이트에게 답하기" busy={send.isPending} onSend={(text) => send.mutateAsync({ text, ...(pendingFollowup ? { replyToMessageId: pendingFollowup.id } : {}) }).catch((e) => setError(errorMessage(e)))} />
+          <Composer placeholder="팀플메이트에게 답하기" busy={send.isPending} onSend={(text) => sendMessage(text).catch((e) => setError(errorMessage(e)))} />
         </>
       }
     >

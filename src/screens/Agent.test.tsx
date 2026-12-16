@@ -17,6 +17,9 @@ const o = vi.hoisted(() => ({
   castFails: false,
   demo: undefined as { fails?: boolean; result?: T.DemoResult } | undefined,
   approvalIds: [] as Array<string | null>,
+  // 팔로업 답장 테스트: 보낸 요청 기록, 이 ID로 답하면 403(내게 온 질문이 아님)
+  sent: [] as Array<{ text: string; replyToMessageId?: string }>,
+  forbiddenReplyIds: [] as string[],
 }));
 
 vi.mock('../data/hooks', async (importOriginal) => {
@@ -33,6 +36,18 @@ vi.mock('../data/hooks', async (importOriginal) => {
     useApproval: (id: string, a: string | null) => {
       o.approvalIds.push(a);
       return real.useApproval(id, a);
+    },
+    useSendMessage: (id: string) => {
+      const r = real.useSendMessage(id);
+      if (o.forbiddenReplyIds.length === 0) return r;
+      return {
+        ...r,
+        mutateAsync: async (b: { text: string; replyToMessageId?: string }) => {
+          o.sent.push(b);
+          if (b.replyToMessageId && o.forbiddenReplyIds.includes(b.replyToMessageId)) throw new ApiError(403, { code: 'FORBIDDEN', message: '내 질문이 아니에요.' });
+          return {} as never;
+        },
+      };
     },
     useCastBallot: (id: string) => {
       const r = real.useCastBallot(id);
@@ -63,6 +78,8 @@ beforeEach(() => {
   o.members = o.messages = o.privateMessages = o.complaints = o.trace = o.demo = undefined;
   o.castFails = false;
   o.approvalIds = [];
+  o.sent = [];
+  o.forbiddenReplyIds = [];
   window.location.hash = '#/start';
 });
 
@@ -262,3 +279,33 @@ describe('6-6 판단 기록 링크', () => {
   });
 });
 
+
+describe('6-5 팔로업 답장 연결', () => {
+  // BE는 메시지에 "누구에게 간 질문인지"를 주지 않고, 대상이 아닌 사람이 답하면 403(저장 안 함)이에요.
+  // 닉네임 접두로 추정하던 방식은 질문 문장에 이름이 없으면 연결이 빠져 답장 분류가 시작되지 않았어요.
+  it('최근 질문부터 붙여 보내고, 403이면 다음 질문으로 넘어가요', async () => {
+    o.messages = [
+      baseMsg({ id: 'q1', sequence: '1', kind: 'FOLLOWUP', body: '피드백용 A4 용지 지참 할 일의 진행 상황이 어떤지 확인 부탁드립니다.' }),
+      baseMsg({ id: 'q2', sequence: '2', kind: 'FOLLOWUP', body: "할 일 '표지'의 진행 상태가 어떠신가요?" }),
+    ];
+    o.forbiddenReplyIds = ['q2']; // 새 질문(q2)은 다른 사람 것, q1이 내 것
+    renderScreen(<AgentRoom roomId="r1" />);
+    const input = await screen.findByPlaceholderText('팀플메이트에게 답하기');
+    fireEvent.change(input, { target: { value: '다 만들었어요' } });
+    fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+    await vi.waitFor(() => expect(o.sent.length).toBe(2));
+    expect(o.sent[0]).toEqual({ text: '다 만들었어요', replyToMessageId: 'q2' });
+    expect(o.sent[1]).toEqual({ text: '다 만들었어요', replyToMessageId: 'q1' });
+  });
+
+  it('내게 온 질문이 하나도 없으면 답장 연결 없이 대화로 보내요', async () => {
+    o.messages = [baseMsg({ id: 'q1', sequence: '1', kind: 'FOLLOWUP', body: '질문' })];
+    o.forbiddenReplyIds = ['q1'];
+    renderScreen(<AgentRoom roomId="r1" />);
+    const input = await screen.findByPlaceholderText('팀플메이트에게 답하기');
+    fireEvent.change(input, { target: { value: '안녕하세요' } });
+    fireEvent.click(screen.getByRole('button', { name: '보내기' }));
+    await vi.waitFor(() => expect(o.sent.length).toBe(2));
+    expect(o.sent[1]).toEqual({ text: '안녕하세요' });
+  });
+});
