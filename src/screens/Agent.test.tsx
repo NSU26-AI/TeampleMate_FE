@@ -186,6 +186,7 @@ describe('6-5 데모 "다음 상황으로" 버튼', () => {
   it.each([
     ['TASK_DUE_SOON', /할 일 마감 이틀 전\(/],
     ['TASK_OVERDUE', /할 일 마감 시각\(/],
+    ['TASK_RISKY', /에이전트가 위험한 할 일을 확인할 시각\(/],
     ['SCHEDULED_CHECK', /정기 점검 시각\(/],
   ] as const)('%s는 상황에 맞는 문구로 알려요', async (kind, text) => {
     o.demoNext = result(kind);
