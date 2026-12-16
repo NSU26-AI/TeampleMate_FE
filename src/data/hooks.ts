@@ -322,6 +322,9 @@ export const useJoinRoom = () =>
   }, [['rooms']], (_c, room, b) => room?.id && rememberRoomNickname(room.id, b.nickname));
 export const useDemoAdvance = (roomId: string) =>
   useAct((days: number) => api.demoAdvance(roomId, { days }), (days) => ({ roomNow: new Date(Date.parse('2026-11-26T10:20:00+09:00') + days * 86400000).toISOString(), triggerCount: days, runIds: [] }) as T.DemoResult, [['messages', roomId], ['votes', roomId], ['private', roomId], ...taskKeys(roomId)]);
+// 데모 "다음 상황으로". mock은 투표 마감 시각(mock 기준 시각 + 8시간)으로 이동한 것처럼 응답해요.
+export const useDemoNext = (roomId: string) =>
+  useAct(() => api.demoNext(roomId), () => ({ roomNow: new Date(Date.parse('2026-11-26T10:20:00+09:00') + 8 * 3600000).toISOString(), triggerCount: 1, runIds: [], eventKind: 'VOTE_CLOSE' }) as T.DemoNextResult, [['messages', roomId], ['votes', roomId], ['private', roomId], ...taskKeys(roomId)]);
 
 // ── 과제·계획 ────────────────────────────────────────
 export const useAssignment = (roomId: string) => q(['assignment', roomId], () => api.assignment(roomId), () => db.assignment);

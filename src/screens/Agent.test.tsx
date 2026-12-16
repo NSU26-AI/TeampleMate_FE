@@ -16,6 +16,9 @@ const o = vi.hoisted(() => ({
   trace: undefined as T.Trace | undefined,
   castFails: false,
   demo: undefined as { fails?: boolean; result?: T.DemoResult } | undefined,
+  demoNext: undefined as { result: T.DemoNextResult } | undefined,
+  // 데모 방이 아닌 경우를 흉내 내는 스위치
+  notDemo: false,
   approvalIds: [] as Array<string | null>,
   // 팔로업 답장 테스트: 보낸 요청 기록, 이 ID로 답하면 403(내게 온 질문이 아님)
   sent: [] as Array<{ text: string; replyToMessageId?: string }>,
@@ -28,6 +31,15 @@ vi.mock('../data/hooks', async (importOriginal) => {
   const withData = <R extends { data: unknown }>(r: R, d: unknown) => (d === undefined ? r : { ...r, data: d });
   return {
     ...real,
+    useRoom: (id: string) => {
+      const r = real.useRoom(id);
+      return o.notDemo && r.data ? { ...r, data: { ...r.data, isDemo: false } } : r;
+    },
+    useDemoNext: (id: string) => {
+      const r = real.useDemoNext(id);
+      if (!o.demoNext) return r;
+      return { ...r, mutate: (_v: unknown, opts?: { onSuccess?: (x: T.DemoNextResult) => void }) => opts?.onSuccess?.(o.demoNext!.result) };
+    },
     useMembers: (id: string) => withData(real.useMembers(id), o.members),
     useMessages: (id: string) => withData(real.useMessages(id), o.messages),
     usePrivateMessages: (id: string) => withData(real.usePrivateMessages(id), o.privateMessages),
@@ -75,7 +87,8 @@ const baseMsg = (over: Partial<T.Message>): T.Message => ({
 });
 
 beforeEach(() => {
-  o.members = o.messages = o.privateMessages = o.complaints = o.trace = o.demo = undefined;
+  o.members = o.messages = o.privateMessages = o.complaints = o.trace = o.demo = o.demoNext = undefined;
+  o.notDemo = false;
   o.castFails = false;
   o.approvalIds = [];
   o.sent = [];
@@ -154,6 +167,53 @@ describe('6-5 데모 시간 이동 버튼', () => {
     renderScreen(<AgentRoom roomId="r1" />);
     fireEvent.click(await screen.findByRole('button', { name: /3일 뒤로/ }));
     expect(await screen.findByText('방장만 할 수 있어요.')).toBeInTheDocument();
+  });
+});
+
+describe('6-5 데모 "다음 상황으로" 버튼', () => {
+  const result = (eventKind: T.DemoNextResult['eventKind']): { result: T.DemoNextResult } => ({
+    result: { roomNow: '2026-11-29T10:20:00+09:00', triggerCount: 3, runIds: ['1'], eventKind },
+  });
+
+  it('데모 방의 방장에게 보이고, 누르면 이동한 상황과 시각, 실행 건수를 알려요', async () => {
+    o.demoNext = result('VOTE_CLOSE');
+    renderScreen(<AgentRoom roomId="r1" />);
+    fireEvent.click(await screen.findByRole('button', { name: /다음 상황으로/ }));
+    expect(await screen.findByText(/투표 마감 시각\(.*11\/29 \(일\) 10:20\)으로 이동했어요/)).toBeInTheDocument();
+    expect(screen.getByText(/에이전트가 3건 실행됐어요/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ['TASK_DUE_SOON', /할 일 마감 이틀 전\(/],
+    ['TASK_OVERDUE', /할 일 마감 시각\(/],
+    ['SCHEDULED_CHECK', /정기 점검 시각\(/],
+  ] as const)('%s는 상황에 맞는 문구로 알려요', async (kind, text) => {
+    o.demoNext = result(kind);
+    renderScreen(<AgentRoom roomId="r1" />);
+    fireEvent.click(await screen.findByRole('button', { name: /다음 상황으로/ }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+  });
+
+  it('방장이 아니면 안 보여요', async () => {
+    o.members = db.members.r1.map((m) => ({ ...m, role: m.id === 'm1' ? 'MEMBER' : 'OWNER' }) as T.Member);
+    renderScreen(<AgentRoom roomId="r1" />);
+    await screen.findByText(/팀원 3/);
+    expect(screen.queryByRole('button', { name: /다음 상황으로/ })).not.toBeInTheDocument();
+  });
+
+  it('데모 방이 아니면 안 보여요', async () => {
+    o.notDemo = true;
+    renderScreen(<AgentRoom roomId="r1" />);
+    await screen.findByText(/팀원 3/);
+    expect(screen.queryByRole('button', { name: /다음 상황으로/ })).not.toBeInTheDocument();
+  });
+
+  it('건너뛸 예정이 없으면(eventKind null) 안내만 보여요', async () => {
+    o.demoNext = result(null);
+    renderScreen(<AgentRoom roomId="r1" />);
+    fireEvent.click(await screen.findByRole('button', { name: /다음 상황으로/ }));
+    expect(await screen.findByText('지금은 건너뛸 예정된 상황이 없어요.')).toBeInTheDocument();
+    expect(screen.queryByText('옮기지 못했어요')).not.toBeInTheDocument();
   });
 });
 
