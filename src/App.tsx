@@ -4,7 +4,7 @@ import { ProfileSetup } from './screens/ProfileSetup';
 import { AssignmentUpload, Home, InviteJoin, RoomHome, RoomInvite, RoomNew } from './screens/Rooms';
 import { PlanConfirm } from './screens/PlanConfirm';
 import { MeetingConfirmed, MeetingFind, MeetingProcessing, MeetingRecord, MeetingStart, MeetingVote, Minutes, RecordingUpload } from './screens/Meetings';
-import { TaskAssignments, TaskBoard, TaskDetail, TaskNewBlocked } from './screens/Tasks';
+import { TaskAssignments, TaskBoard, TaskDetail, TaskNew } from './screens/Tasks';
 import { AgentPrivate, AgentRoom } from './screens/Agent';
 import { Readiness, ReportRoute, ReportStart } from './screens/Wrapup';
 import { ScreenIndex, SCREEN_LIST } from './screens/ScreenIndex';
@@ -41,7 +41,7 @@ const routes = [
   { pattern: `${M}/minutes`, render: (p: Record<string, string>) => <Minutes roomId={p.roomId} meetingId={p.meetingId} /> },
   { pattern: `${M}/assignments`, render: (p: Record<string, string>) => <TaskAssignments roomId={p.roomId} meetingId={p.meetingId} /> },
   { pattern: `${R}/tasks`, render: (p: Record<string, string>) => <TaskBoard roomId={p.roomId} /> },
-  { pattern: `${R}/tasks/new`, render: (p: Record<string, string>) => <TaskNewBlocked roomId={p.roomId} /> },
+  { pattern: `${R}/tasks/new`, render: (p: Record<string, string>) => <TaskNew roomId={p.roomId} /> },
   { pattern: `${R}/tasks/:taskId`, render: (p: Record<string, string>) => <TaskDetail roomId={p.roomId} taskId={p.taskId} /> },
   { pattern: `${R}/agent`, render: (p: Record<string, string>) => <AgentRoom roomId={p.roomId} /> },
   { pattern: `${R}/agent/private`, render: (p: Record<string, string>) => <AgentPrivate roomId={p.roomId} /> },
