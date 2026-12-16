@@ -4,6 +4,10 @@ import { createRoot } from 'react-dom/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { App } from './App';
 import './styles/global.css';
+import { normalizeInviteLink } from './lib/inviteLink';
+
+// 백엔드가 만든 초대 링크(/invites/{토큰})는 `#`이 없어서 그대로는 홈이 떠요. 앱을 그리기 전에 해시 주소로 바꿔요.
+normalizeInviteLink();
 
 // 날짜·시간 입력칸을 투명하게 카드 전체에 덮어 둔 화면(*__native)에서는, 데스크톱 Chrome이 칸을 눌러도
 // 선택 창을 안 열고 보이지 않는 숫자 칸에 커서만 둬요(그래서 값이 안 바뀌는 것처럼 보여요).
