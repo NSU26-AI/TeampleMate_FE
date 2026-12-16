@@ -89,9 +89,11 @@ function OfferCard({ roomId, task, members, onlyProposed = false }: { roomId: st
   const offers = useOffers(roomId, task.id);
   const respond = useRespondOffer(roomId);
   const [error, setError] = useState<string | null>(null);
+  // 답을 기다리는 제안이 있으면 그것을 먼저 보여요. 예전에 수락한 제안과 새 제안(재배분 투표의 "담당 변경")이 함께 있을 때
+  // 목록 순서대로 첫 번째 수락/대기 제안을 고르면 예전 "수락함"이 새 제안을 가려요.
   const o = onlyProposed
     ? offers.data?.find((x) => x.status === 'PROPOSED')
-    : offers.data?.find((x) => x.status === 'PROPOSED' || x.status === 'ACCEPTED') ?? offers.data?.[0];
+    : offers.data?.find((x) => x.status === 'PROPOSED') ?? offers.data?.find((x) => x.status === 'ACCEPTED') ?? offers.data?.[0];
   if (!o) return null;
   const n = nameOf(members, o.memberId);
   const answer = async (decision: 'ACCEPT' | 'REJECT') => {
