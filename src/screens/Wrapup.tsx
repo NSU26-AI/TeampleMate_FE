@@ -120,7 +120,7 @@ export function Readiness({ roomId }: { roomId: string }) {
               </div>
               <p className="small muted" style={{ margin: 0 }}>{desc(i)}</p>
               {i.status !== 'READY' && (
-                <Button variant="secondary" small icon="plus" onClick={comingSoon}>할 일 추가</Button>
+                <Button variant="secondary" small icon="plus" onClick={() => navigate(`/rooms/${roomId}/tasks/new`)}>할 일 추가</Button>
               )}
             </Card>
           </li>

@@ -1,5 +1,5 @@
 // 6-1 할 일 배분안, 6-2 할 일 보드, 6-3 할 일 상세 (체크리스트), 6-4 할 일 직접 추가
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 // 할 일 4개 화면 전용 스타일(시안 6-1~6-4). 공통 global.css는 건드리지 않고 여기서 더 구체적인 선택자로 덮어써요.
 import '../styles/tasks.css';
 import { Icon } from '../components/Icon';
@@ -24,6 +24,7 @@ import {
 } from '../data/hooks';
 import { daysUntil, formatDayTime, formatDayWithWeekday, formatFullDate, fromDateInput, sizeLabel, today, toDateInput } from '../lib/date';
 import { Link, navigate } from '../router';
+import { MANUAL_TASK_SUBMIT_ENABLED } from '../lib/features';
 import { avatarTone } from './Rooms';
 
 const nameOf = (members: T.Member[] | undefined, id: string | null) => members?.find((m) => m.id === id)?.nickname ?? '';
@@ -143,7 +144,7 @@ export function TaskBoard({ roomId }: { roomId: string }) {
     <Screen
       title="할 일"
       back={`/rooms/${roomId}`}
-      right={<button type="button" className="icon-btn" aria-label="할 일 추가" onClick={comingSoon}><Icon name="plus" size={20} /></button>}
+      right={<button type="button" className="icon-btn" aria-label="할 일 추가" onClick={() => navigate(`/rooms/${roomId}/tasks/new`)}><Icon name="plus" size={20} /></button>}
       nav={{ roomId, active: 'tasks' }}
     >
       <div className="days task-days" role="tablist" aria-label="마감 날짜">
@@ -338,18 +339,6 @@ const SIZES = [
   { value: '240', label: '중 · 4시간' },
   { value: '480', label: '대 · 8시간' },
 ];
-// 할 일 직접 추가(6-4)는 추후 고도화로 미뤘어요. 직접 추가하면 담당 제안이 만들어지는데, 제안을 받은 사람이
-// 수락할 화면이 아직 없어 담당자가 영영 비어 있게 돼요. 진입 버튼은 comingSoon 안내만 띄우고,
-// 주소(#/rooms/{id}/tasks/new)로 직접 들어와도 안내 후 할 일 목록으로 돌려 보내요.
-// TaskNew 본문과 테스트는 다시 열 때 쓰도록 그대로 둬요.
-export function TaskNewBlocked({ roomId }: { roomId: string }) {
-  useEffect(() => {
-    comingSoon();
-    navigate(`/rooms/${roomId}/tasks`, { replace: true });
-  }, [roomId]);
-  return null;
-}
-
 export function TaskNew({ roomId }: { roomId: string }) {
   const add = useAddTask(roomId);
   const assignment = useAssignment(roomId);
@@ -406,7 +395,10 @@ export function TaskNew({ roomId }: { roomId: string }) {
   // 평가 항목은 시안처럼 한 개를 고르는 드롭다운이에요(고르지 않으면 빈 배열).
   const rubricLabel = rubric.find((r) => r.id && rubricIds[0] === r.id);
   return (
-    <Screen title="할 일 추가" back={`/rooms/${roomId}/tasks`} footer={<Button onClick={submit} disabled={!valid || add.isPending}>할 일 추가</Button>}>
+    <Screen title="할 일 추가" back={`/rooms/${roomId}/tasks`} footer={
+        // 제출은 MANUAL_TASK_SUBMIT_ENABLED(lib/features)로 막아 둬요. 꺼져 있으면 항상 눌러지고 "추후 고도화" 안내만 떠요.
+        <Button onClick={MANUAL_TASK_SUBMIT_ENABLED ? submit : comingSoon} disabled={MANUAL_TASK_SUBMIT_ENABLED && (!valid || add.isPending)}>할 일 추가</Button>
+      }>
       {/* 제목 카드: 작은 라벨 + 입력 */}
       <label className="card task-box">
         <span className="task-box__label">제목</span>

@@ -7,6 +7,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // USE_MOCK을 false로 바꿔 실서버 모드로 화면을 그려요. 나머지 export(ApiError 등)는 원래 것을 써요.
 vi.mock('../api/client', async (importOriginal) => ({ ...(await importOriginal<typeof import('../api/client')>()), USE_MOCK: false }));
 
+// 제출 버튼은 기본(lib/features)으로는 꺼져 있어요. 이 파일은 켜진 때의 동작을 확인하고, 꺼진 때는 taskNew.blocked.test.tsx가 확인해요.
+vi.mock('../lib/features', () => ({ MANUAL_TASK_SUBMIT_ENABLED: true }));
+
 import { api } from '../api/endpoints';
 import type * as T from '../api/types';
 import { TaskNew } from '../screens/Tasks';
