@@ -1,9 +1,9 @@
 // 6-1 할 일 배분안, 6-2 할 일 보드, 6-3 할 일 상세 (체크리스트), 6-4 할 일 직접 추가
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 // 할 일 4개 화면 전용 스타일(시안 6-1~6-4). 공통 global.css는 건드리지 않고 여기서 더 구체적인 선택자로 덮어써요.
 import '../styles/tasks.css';
 import { Icon } from '../components/Icon';
-import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, Screen, Segmented, type Tone } from '../components/ui';
+import { Avatar, Button, Card, Chip, ErrorBox, Field, Loading, Notice, Progress, Screen, Segmented, comingSoon, type Tone } from '../components/ui';
 import { USE_MOCK, errorMessage } from '../api/client';
 import type * as T from '../api/types';
 import {
@@ -143,7 +143,7 @@ export function TaskBoard({ roomId }: { roomId: string }) {
     <Screen
       title="할 일"
       back={`/rooms/${roomId}`}
-      right={<button type="button" className="icon-btn" aria-label="할 일 추가" onClick={() => navigate(`/rooms/${roomId}/tasks/new`)}><Icon name="plus" size={20} /></button>}
+      right={<button type="button" className="icon-btn" aria-label="할 일 추가" onClick={comingSoon}><Icon name="plus" size={20} /></button>}
       nav={{ roomId, active: 'tasks' }}
     >
       <div className="days task-days" role="tablist" aria-label="마감 날짜">
@@ -338,6 +338,18 @@ const SIZES = [
   { value: '240', label: '중 · 4시간' },
   { value: '480', label: '대 · 8시간' },
 ];
+// 할 일 직접 추가(6-4)는 추후 고도화로 미뤘어요. 직접 추가하면 담당 제안이 만들어지는데, 제안을 받은 사람이
+// 수락할 화면이 아직 없어 담당자가 영영 비어 있게 돼요. 진입 버튼은 comingSoon 안내만 띄우고,
+// 주소(#/rooms/{id}/tasks/new)로 직접 들어와도 안내 후 할 일 목록으로 돌려 보내요.
+// TaskNew 본문과 테스트는 다시 열 때 쓰도록 그대로 둬요.
+export function TaskNewBlocked({ roomId }: { roomId: string }) {
+  useEffect(() => {
+    comingSoon();
+    navigate(`/rooms/${roomId}/tasks`, { replace: true });
+  }, [roomId]);
+  return null;
+}
+
 export function TaskNew({ roomId }: { roomId: string }) {
   const add = useAddTask(roomId);
   const assignment = useAssignment(roomId);
