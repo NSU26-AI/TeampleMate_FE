@@ -221,8 +221,9 @@ function AgentMessage({ roomId, message: m, vote, members, onTrace }: { roomId: 
           {badges?.reviewed && <Chip tone="ok">검토 에이전트 통과</Chip>}
           {vote?.kind === 'REASSIGN' && (
             <span className="agent-msg__meta">
-              {/* 분모(팀원 수 - 1)는 VoteResponse에 대상 수가 없어 추정이에요(BE에 대상 수 필드가 생기면 교체). */}
-              {vote.options.reduce((a, o) => a + o.count, 0)} / {members ? `${members.length - 1}명` : '–'} 응답 · {closesLabel(vote.closesAt, nowIso())}
+              {/* 분모는 활성 팀원 수예요. BE VoteService.open이 방의 활성 팀원 전원(담당자 포함)을 투표 자격자로 넣어요.
+                  VoteResponse에는 대상 수 필드가 없어 팀원 수로 세요(BE에 대상 수 필드가 생기면 교체). */}
+              {vote.options.reduce((a, o) => a + o.count, 0)} / {members ? `${members.filter((x) => x.status === 'ACTIVE').length}명` : '–'} 응답 · {closesLabel(vote.closesAt, nowIso())}
             </span>
           )}
         </div>
