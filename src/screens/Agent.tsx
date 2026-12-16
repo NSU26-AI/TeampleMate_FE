@@ -12,6 +12,7 @@ import {
   useApproval,
   useCastBallot,
   useDemoAdvance,
+  useDemoNext,
   useMembers,
   useMessages,
   useMyComplaints,
@@ -79,6 +80,7 @@ export function AgentRoom({ roomId }: { roomId: string }) {
   const votes = useVotes(roomId);
   const send = useSendMessage(roomId);
   const demo = useDemoAdvance(roomId);
+  const demoNext = useDemoNext(roomId);
   const [traceFor, setTraceFor] = useState<T.Message | null>(null);
   const [error, setError] = useState<string | null>(null);
   // 데모 시간 이동 결과(성공이면 이동한 시각, 실패면 이유)
@@ -136,7 +138,7 @@ export function AgentRoom({ roomId }: { roomId: string }) {
             variant="secondary"
             small
             icon="clock"
-            disabled={demo.isPending}
+            disabled={demo.isPending || demoNext.isPending}
             onClick={() => {
               setDemoNote(null);
               demo.mutate(3, {
@@ -148,6 +150,33 @@ export function AgentRoom({ roomId }: { roomId: string }) {
             }}
           >
             3일 뒤로
+          </Button>
+          {/* 다음 예정 상황(투표 마감·할 일 마감 이틀 전·마감·정기 점검)의 시각으로 바로 이동해요. 두 버튼 중 하나가 진행 중이면 둘 다 잠가요. */}
+          <Button
+            variant="secondary"
+            small
+            icon="clock"
+            disabled={demo.isPending || demoNext.isPending}
+            onClick={() => {
+              setDemoNote(null);
+              demoNext.mutate(undefined, {
+                onSuccess: (r) => {
+                  // eventKind가 null이면 건너뛸 예정이 없어 시각이 움직이지 않은 거라, 실패가 아닌 안내로 보여줘요.
+                  if (!r.eventKind) return setDemoNote({ ok: true, text: '지금은 건너뛸 예정된 상황이 없어요.' });
+                  // 정기 점검은 고충 유무가 드러나지 않게 "정기 점검"으로만 부르고, 문구에 내용을 더하지 않아요.
+                  const where = {
+                    VOTE_CLOSE: '투표 마감 시각',
+                    TASK_DUE_SOON: '할 일 마감 이틀 전',
+                    TASK_OVERDUE: '할 일 마감 시각',
+                    SCHEDULED_CHECK: '정기 점검 시각',
+                  }[r.eventKind];
+                  setDemoNote({ ok: true, text: `${where}(${formatDayTime(r.roomNow)})으로 이동했어요. 그동안 에이전트가 ${r.triggerCount}건 실행됐어요.` });
+                },
+                onError: (e) => setDemoNote({ ok: false, text: errorMessage(e) }),
+              });
+            }}
+          >
+            다음 상황으로
           </Button>
         </div>
       )}

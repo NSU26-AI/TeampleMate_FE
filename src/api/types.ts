@@ -842,6 +842,17 @@ export interface DemoResult {
   runIds: Array<string>;
 }
 
+/** 데모 "다음 상황으로" 이동 결과. 방장 전용 POST /rooms/{roomId}/demo/next 의 응답이에요. */
+export interface DemoNextResult {
+  /** 이동한 뒤의 방 시각. UTC 저장; offset을 포함한 ISO 8601 */
+  roomNow: string;
+  /** 이동하는 동안 실행된 트리거 수 */
+  triggerCount: number;
+  runIds: Array<string>;
+  /** 어떤 예정 상황으로 이동했는지. null이면 건너뛸 예정이 없어 이동하지 않은 거예요. */
+  eventKind: 'VOTE_CLOSE' | 'TASK_DUE_SOON' | 'TASK_OVERDUE' | 'SCHEDULED_CHECK' | null;
+}
+
 export interface Version {
   version: number;
 }

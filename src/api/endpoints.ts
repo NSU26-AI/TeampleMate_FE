@@ -146,4 +146,7 @@ export const api = {
   subscribePush: (_body: T.PushInput) => notInBackend<T.PushResult>('알림 구독(A087)'), // A087 NOT_IN_BACKEND
   demoAdvance: (roomId: string, body: T.DemoAdvance) =>
     request<T.DemoResult>(`${r(roomId)}/demo/advance`, { method: 'POST', body, idempotencyKey: idem() }), // A089
+  // 데모 "다음 상황으로": 다음 예정 상황(투표 마감·할 일 마감 이틀 전·마감·정기 점검)의 시각으로 바로 이동. 본문 없음, 방장 전용.
+  demoNext: (roomId: string) =>
+    request<T.DemoNextResult>(`${r(roomId)}/demo/next`, { method: 'POST', idempotencyKey: idem() }),
 };
