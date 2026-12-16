@@ -168,8 +168,10 @@ export function AgentRoom({ roomId }: { roomId: string }) {
                     VOTE_CLOSE: '투표 마감 시각',
                     TASK_DUE_SOON: '할 일 마감 이틀 전',
                     TASK_OVERDUE: '할 일 마감 시각',
+                    // 담당자가 있는 위험한 할 일이 있어 에이전트가 팔로업을 보낼 시각(다음 정각 또는 다음 날 0시)
+                    TASK_RISKY: '에이전트가 위험한 할 일을 확인할 시각',
                     SCHEDULED_CHECK: '정기 점검 시각',
-                  }[r.eventKind];
+                  }[r.eventKind] ?? '다음 예정 시각'; // 서버가 새 종류를 추가해도 'undefined'가 보이지 않게 해요
                   setDemoNote({ ok: true, text: `${where}(${formatDayTime(r.roomNow)})으로 이동했어요. 그동안 에이전트가 ${r.triggerCount}건 실행됐어요.` });
                 },
                 onError: (e) => setDemoNote({ ok: false, text: errorMessage(e) }),

@@ -850,7 +850,7 @@ export interface DemoNextResult {
   triggerCount: number;
   runIds: Array<string>;
   /** 어떤 예정 상황으로 이동했는지. null이면 건너뛸 예정이 없어 이동하지 않은 거예요. */
-  eventKind: 'VOTE_CLOSE' | 'TASK_DUE_SOON' | 'TASK_OVERDUE' | 'SCHEDULED_CHECK' | null;
+  eventKind: 'VOTE_CLOSE' | 'TASK_DUE_SOON' | 'TASK_OVERDUE' | 'TASK_RISKY' | 'SCHEDULED_CHECK' | null;
 }
 
 export interface Version {
