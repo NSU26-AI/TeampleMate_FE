@@ -83,11 +83,15 @@ export function TaskAssignments({ roomId, meetingId }: { roomId: string; meeting
     </Screen>
   );
 }
-function OfferCard({ roomId, task, members }: { roomId: string; task: T.Task; members: T.Member[] | undefined }) {
+// onlyProposed: 할 일 보드처럼 "지금 답을 기다리는 제안"만 보여 줄 때 켜요. 응답이 끝난 제안(수락함·거절함)이나 제안이 없으면 아무것도 그리지 않아요.
+// (회의록 배분안 화면은 기존처럼 끄고 써서, 수락한 결과도 계속 보여 줘요.)
+function OfferCard({ roomId, task, members, onlyProposed = false }: { roomId: string; task: T.Task; members: T.Member[] | undefined; onlyProposed?: boolean }) {
   const offers = useOffers(roomId, task.id);
   const respond = useRespondOffer(roomId);
   const [error, setError] = useState<string | null>(null);
-  const o = offers.data?.find((x) => x.status === 'PROPOSED' || x.status === 'ACCEPTED') ?? offers.data?.[0];
+  const o = onlyProposed
+    ? offers.data?.find((x) => x.status === 'PROPOSED')
+    : offers.data?.find((x) => x.status === 'PROPOSED' || x.status === 'ACCEPTED') ?? offers.data?.[0];
   if (!o) return null;
   const n = nameOf(members, o.memberId);
   const answer = async (decision: 'ACCEPT' | 'REJECT') => {
@@ -169,6 +173,11 @@ export function TaskBoard({ roomId }: { roomId: string }) {
       {tasks.isError && <ErrorBox message={errorMessage(tasks.error)} onRetry={() => tasks.refetch()} />}
       {!tasks.data && !tasks.isError && <Loading />}
       {tasks.data && list.length === 0 && <p className="muted center">이 조건의 할 일이 없어요.</p>}
+      {/* 담당 제안(재배분 투표의 "담당 변경", 직접 지정 등)은 대화에 나오지 않고 서버에만 쌓여서, 받은 사람이 수락할 곳이 필요해요.
+          끝나지 않은 할 일마다 답을 기다리는 제안이 있으면 목록 위에 수락·거절 카드를 보여요. 상태 필터와 상관없이 항상 보여요. */}
+      {(tasks.data ?? []).filter((t) => t.status !== 'DONE' && t.status !== 'CANCELLED').map((t) => (
+        <OfferCard key={`offer-${t.id}`} roomId={roomId} task={t} members={members.data} onlyProposed />
+      ))}
       <ul className="list">
         {list.map((t) => {
           const s = statusOf(t);
